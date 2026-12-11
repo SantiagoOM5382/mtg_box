@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:17
+    container_name: mtg-postgres
+    environment:
+      POSTGRES_USER: mtg
+      POSTGRES_PASSWORD: mtg
+      POSTGRES_DB: mtg
+    ports:
+      - "5433:5432"
+    volumes:
+      - mtg-pgdata:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+volumes:
+  mtg-pgdata:

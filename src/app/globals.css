@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+/* Tapete de juego: fieltro verde petróleo, latón para lo que importa (cantidades, acción principal). */
+@theme {
+  --color-felt: #0f2a2e;
+  --color-felt-deep: #0a1f22;
+  --color-surface: #17393d;
+  --color-raised: #1e474c;
+  --color-line: #2e5a5e;
+  --color-ink: #ecf2ee;
+  --color-muted: #a3bbb4;
+  --color-brass: #d4ae5a;
+  --color-brass-strong: #e6c475;
+  --color-brass-ink: #1a1405;
+  --color-danger: #f08a7e;
+  --color-ok: #8fd6a8;
+
+  /* Colores de maná (pips de filtro) */
+  --color-mana-w: #f6e7b8;
+  --color-mana-u: #3d8ed1;
+  --color-mana-b: #6b5f5a;
+  --color-mana-r: #e0473f;
+  --color-mana-g: #2f9a5c;
+  --color-mana-c: #c4beb8;
+
+  --font-display: var(--font-alegreya), Georgia, serif;
+  --font-sans: var(--font-alegreya-sans), system-ui, sans-serif;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--color-felt);
+  /* Textura sutil de fieltro */
+  background-image: radial-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px);
+  background-size: 3px 3px;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brass-strong);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
