@@ -330,6 +330,85 @@ try {
   await page.screenshot({ path: `${SHOTS}/9-mazos.png`, fullPage: true });
   check((await page.locator("main ul > li").count()) === 1, "borrar el mazo deja solo Mazo 1");
 
+  // Perfil público: configurar, marcar para cambio, ver sin sesión y desactivar
+  const handle = `a${stamp}`;
+  await page.goto(`${BASE}/perfil`);
+  await page.getByLabel("Apodo").fill("login");
+  await page.getByRole("button", { name: "Guardar perfil" }).click();
+  await page.getByText("Ese apodo está reservado.").waitFor();
+  check(true, "apodo reservado muestra error");
+  await page.getByLabel("Apodo").fill(handle);
+  await page.getByLabel("Hacer público mi gabinete").check();
+  await page.getByRole("checkbox", { name: "Commander" }).check();
+  await page.getByLabel("Mazo destacado").selectOption({ label: "Mazo 1 (Standard)" });
+  await page.getByLabel("Enlace de contacto").fill("https://wa.me/573001112233");
+  await page.getByLabel("Sobre mí").fill("Juego Commander los viernes.");
+  await page.getByRole("button", { name: "Guardar perfil" }).click();
+  await page.getByText("Guardaste tu perfil.").waitFor();
+  check((await page.textContent("main")).includes(`/u/${handle}`), "muestra el enlace público");
+
+  await page.getByRole("button", { name: "Cambiar avatar" }).click();
+  await page.getByRole("combobox", { name: "¿De qué carta?" }).fill("Llanowar");
+  await page.getByRole("option", { name: "Llanowar Elves", exact: true }).click();
+  await page.getByRole("group", { name: "Ediciones de Llanowar Elves" }).getByRole("button").first().click();
+  await page.getByText("Guardaste tu avatar.").waitFor();
+  check(true, "elige el arte de una carta como avatar");
+
+  // Counterspell está en Mazo 1 (sin copias libres); Relámpago está libre.
+  for (const q of ["Counterspell", "relámp"]) {
+    await page.goto(`${BASE}/collection?q=${encodeURIComponent(q)}`);
+    const t = page.locator("main ul > li").first();
+    await t.getByRole("button", { name: "La cambio / la vendo" }).click();
+    await t.getByRole("button", { name: "La cambio / la vendo", pressed: true }).waitFor();
+    await page.waitForLoadState("networkidle");
+  }
+  check(true, "marca Counterspell y Relámpago para cambio");
+
+  const anon = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const ap = await anon.newPage();
+  const res = await ap.goto(`${BASE}/u/${handle}`);
+  check(res.status() === 200, "el perfil se ve sin sesión");
+  const pubText = await ap.textContent("main");
+  check(pubText.includes("Juego Commander los viernes."), "muestra la frase");
+  check((await ap.locator("#perfil-cabecera img[src*='art_crop']").count()) === 1, "el avatar se ve en el perfil público");
+  check(!pubText.includes(emailA) && !/\bNM\b/.test(pubText), "no muestra email ni estado");
+  const pubTile = ap.locator("main ul > li").filter({ hasText: "Relámpago" });
+  check((await pubTile.textContent()).includes("Para cambio"), "sello Para cambio en la carta libre");
+  const ask = await pubTile.getByRole("link", { name: "Preguntar por esta carta" }).getAttribute("href");
+  check(ask.startsWith("https://wa.me/573001112233?text=") && ask.includes("Lightning%20Bolt"), `WhatsApp con mensaje: ${ask}`);
+  const csTile = ap.locator("main ul > li").filter({ hasText: "Counterspell" });
+  check(
+    !(await csTile.textContent()).includes("Para cambio") &&
+      (await csTile.getByRole("link", { name: "Preguntar por esta carta" }).count()) === 0,
+    "una carta marcada pero puesta en un mazo no sale para cambio",
+  );
+  await settle(ap);
+  await ap.screenshot({ path: `${SHOTS}/10-perfil-publico.png`, fullPage: true });
+  await ap.getByRole("link", { name: /Mazos \(1\)/ }).click();
+  await ap.getByRole("link", { name: /Mazo 1/ }).last().click();
+  await ap.waitForURL(/\/decks\//);
+  await ap.getByText("Counterspell").waitFor();
+  check(true, "el mazo se ve en solo lectura");
+  await ap.goto(`${BASE}/jugadores?q=${handle}`);
+  check((await ap.textContent("main")).includes(`@${handle}`), "aparece en /jugadores");
+  check((await ap.locator("main img[src*='art_crop']").count()) >= 1, "con su avatar en /jugadores");
+  await settle(ap);
+  await ap.screenshot({ path: `${SHOTS}/11-jugadores.png`, fullPage: true });
+  const mobAnon = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const mpp = await mobAnon.newPage();
+  await mpp.goto(`${BASE}/u/${handle}`);
+  await settle(mpp);
+  await mpp.screenshot({ path: `${SHOTS}/12-movil-perfil.png`, fullPage: true });
+  check(!(await mpp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), "perfil sin scroll horizontal en móvil");
+
+  await page.goto(`${BASE}/perfil`);
+  await page.getByLabel("Hacer público mi gabinete").uncheck();
+  await page.getByRole("button", { name: "Guardar perfil" }).click();
+  await page.getByText("Guardaste tu perfil.").waitFor();
+  check((await ap.goto(`${BASE}/u/${handle}`)).status() === 404, "al desactivarlo, el perfil da 404");
+  await ap.goto(`${BASE}/jugadores?q=${handle}`);
+  check(!(await ap.textContent("main")).includes(`@${handle}`), "y desaparece de /jugadores");
+
   console.log("\nE2E OK");
 } finally {
   await browser.close();

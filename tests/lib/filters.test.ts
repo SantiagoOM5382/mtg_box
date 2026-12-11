@@ -21,4 +21,9 @@ describe("parseFilters", () => {
     expect(f.set).toBe("m11");
     expect(f.rarity).toBe("rare");
   });
+
+  it("trade=1 filtra las cartas para cambio", () => {
+    expect(parseFilters({ trade: "1" }).trade).toBe(true);
+    expect(parseFilters({}).trade).toBeUndefined();
+  });
 });

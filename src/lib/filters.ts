@@ -13,6 +13,8 @@ export type CollectionFilters = {
   rarity?: string;
   type?: string;
   sort?: Sort;
+  /** Solo las marcadas "La cambio / la vendo". */
+  trade?: boolean;
 };
 
 type Params = Record<string, string | string[] | undefined>;
@@ -35,5 +37,6 @@ export function parseFilters(params: Params): CollectionFilters {
     rarity: first(params.rarity)?.toLowerCase(),
     type: first(params.type),
     sort: (SORTS as readonly string[]).includes(sort ?? "") ? (sort as Sort) : "name",
+    trade: first(params.trade) === "1" ? true : undefined,
   };
 }

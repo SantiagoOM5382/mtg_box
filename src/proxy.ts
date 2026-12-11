@@ -1,5 +1,6 @@
 import { getToken } from "next-auth/jwt";
 import { NextResponse, type NextRequest } from "next/server";
+import { isPublicPath } from "@/lib/routes";
 
 const PUBLIC_PATHS = ["/login", "/register"];
 
@@ -14,6 +15,9 @@ export async function proxy(req: NextRequest) {
     secret: process.env.AUTH_SECRET,
     secureCookie: req.nextUrl.protocol === "https:",
   });
+  // Perfiles públicos, directorio e inicio: se ven con o sin sesión.
+  if (isPublicPath(pathname)) return NextResponse.next();
+
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   if (isPublic) {

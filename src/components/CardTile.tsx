@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useOptimistic, useState, useTransition } from "react";
-import { changeQuantityAction, removeAction } from "@/app/(app)/collection/actions";
+import { changeQuantityAction, removeAction, setForTradeAction } from "@/app/(app)/collection/actions";
 import type { CollectionRow } from "@/lib/collection";
 import { CONDITION_LABEL, FINISH_LABEL, formatUsd, LANGUAGE_LABEL } from "@/lib/format";
 
@@ -18,6 +18,7 @@ export function CardTile({ row, decks = [] }: Props) {
   const [pending, startTransition] = useTransition();
   const [qty, setOptimisticQty] = useOptimistic(row.quantity);
   const [confirming, setConfirming] = useState(false);
+  const [forTrade, setOptimisticTrade] = useOptimistic(row.forTrade);
   const [error, setError] = useState<string | null>(null);
 
   async function run(action: () => Promise<{ ok: true } | { ok: false; error: string } | void>) {
@@ -35,6 +36,13 @@ export function CardTile({ row, decks = [] }: Props) {
     startTransition(async () => {
       setOptimisticQty((q) => Math.max(0, q + delta));
       await run(() => changeQuantityAction(row.id, delta));
+    });
+  }
+
+  function toggleTrade() {
+    startTransition(async () => {
+      setOptimisticTrade(!forTrade);
+      await run(() => setForTradeAction(row.id, !forTrade));
     });
   }
 
@@ -66,6 +74,11 @@ export function CardTile({ row, decks = [] }: Props) {
           <div className="flex aspect-[488/680] w-full items-center justify-center rounded-[4.5%] bg-surface p-3 text-center font-display">
             {row.name}
           </div>
+        )}
+        {forTrade && (
+          <span className="absolute bottom-[8%] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-felt-deep/90 px-3 py-1 text-sm font-medium text-brass ring-1 ring-brass/70">
+            Para cambio
+          </span>
         )}
         {/* Pestaña de latón con la cantidad: el elemento distintivo del gabinete */}
         <span
@@ -122,6 +135,24 @@ export function CardTile({ row, decks = [] }: Props) {
         )}
       </div>
 
+      <button
+        type="button"
+        aria-pressed={forTrade}
+        onClick={toggleTrade}
+        className={`mx-0.5 flex min-h-11 items-center gap-2 rounded-md px-2 text-left text-sm ${
+          forTrade ? "text-brass" : "text-muted hover:text-ink"
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`flex size-5 shrink-0 items-center justify-center rounded border ${
+            forTrade ? "border-brass bg-brass text-brass-ink" : "border-line"
+          }`}
+        >
+          {forTrade ? "✓" : ""}
+        </span>
+        La cambio / la vendo
+      </button>
       {error && (
         <p role="alert" className="px-0.5 text-sm text-danger">
           {error}

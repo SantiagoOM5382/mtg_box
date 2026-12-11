@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUserId } from "@/auth";
-import { changeQuantity, InDecksError, removeEntry } from "@/lib/collection";
+import { changeQuantity, InDecksError, removeEntry, setForTrade } from "@/lib/collection";
 
 const entryId = z.uuid();
 
@@ -34,4 +34,11 @@ export async function removeAction(id: string): Promise<void> {
   await removeEntry(userId, id);
   revalidatePath("/collection");
   revalidatePath("/decks", "layout");
+}
+
+export async function setForTradeAction(id: string, value: boolean): Promise<void> {
+  const userId = await requireUserId();
+  if (!entryId.safeParse(id).success) return;
+  await setForTrade(userId, id, value === true);
+  revalidatePath("/collection");
 }

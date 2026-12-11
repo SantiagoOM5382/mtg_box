@@ -8,8 +8,10 @@ export function CardSearch({
   onSelect,
   inputRef,
   initialQuery,
+  label = "¿Qué carta tienes?",
 }: {
   initialQuery?: string;
+  label?: string;
   onSelect: (name: string) => void;
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
@@ -75,7 +77,7 @@ export function CardSearch({
   return (
     <div className="relative">
       <label htmlFor={`${listId}-input`} className="mb-1.5 block font-display text-xl font-medium">
-        ¿Qué carta tienes?
+        {label}
       </label>
       <input
         id={`${listId}-input`}

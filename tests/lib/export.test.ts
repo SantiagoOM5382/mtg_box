@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { users } from "@/db/schema";
-import { addToCollection, listCollection } from "@/lib/collection";
+import { addToCollection, listCollection, setForTrade } from "@/lib/collection";
 import { addToDeck, createDeck } from "@/lib/decks";
 import { buildExport } from "@/lib/export";
 import type { CardData } from "@/lib/scryfall";
@@ -42,6 +42,7 @@ describe("buildExport", () => {
     await addToDeck(u.id, d1, e1, "main", 2);
     await addToDeck(u.id, d1, e1, "side", 1);
     await addToDeck(u.id, d2, e1, "main", 1);
+    await setForTrade(u.id, e1, true);
 
     const wb = await read(await buildExport(u.id));
     const ws = wb.getWorksheet("Colección")!;
@@ -49,7 +50,7 @@ describe("buildExport", () => {
     expect(header).toEqual([
       "Nombre", "Nombre impreso", "Texto", "Tipo", "Valor de maná", "Colores", "Identidad de color",
       "Expansión", "Número", "Rareza", "Acabado", "Estado", "Idioma", "Cantidad", "Libres", "Mazos",
-      "Legal en Commander", "Legal en Standard", "Precio unitario USD", "Total USD", "Scryfall ID",
+      "Para cambio o venta", "Legal en Commander", "Legal en Standard", "Precio unitario USD", "Total USD", "Scryfall ID",
     ]);
     expect(ws.rowCount).toBe(3);
     const cell = (row: number, col: string) => ws.getRow(row).getCell(header.indexOf(col) + 1).value;
@@ -66,6 +67,8 @@ describe("buildExport", () => {
     expect(cell(2, "Cantidad")).toBe(4);
     expect(cell(2, "Libres")).toBe(0);
     expect(cell(2, "Mazos")).toBe("Mazo 1 (3), Mazo 2 (1)");
+    expect(cell(2, "Para cambio o venta")).toBe("Sí");
+    expect(cell(3, "Para cambio o venta")).toBe("");
     expect(cell(2, "Legal en Commander")).toBe("Sí");
     expect(cell(2, "Legal en Standard")).toBe("No");
     expect(cell(2, "Precio unitario USD")).toBe(2);

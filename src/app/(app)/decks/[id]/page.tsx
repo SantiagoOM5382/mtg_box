@@ -5,39 +5,18 @@ import type { DeckZone } from "@/db/schema";
 import { ensureCardDetails } from "@/lib/backfill";
 import { deckCounts, FORMAT_LABEL, validateDeck, ZONE_LABEL } from "@/lib/deck-rules";
 import { getDeck } from "@/lib/decks";
+import { isUuid } from "@/lib/routes";
+import { groupByType } from "@/lib/deck-groups";
 import { AddFromCollection } from "./AddFromCollection";
 import { DeckCardItem, type DeckItem } from "./DeckCardItem";
 import { DeckHeader } from "./DeckHeader";
 
 export const metadata = { title: "Mazo — Gabinete" };
 
-const TYPE_GROUPS: [RegExp, string][] = [
-  [/\bCreature\b/, "Criaturas"],
-  [/\bPlaneswalker\b/, "Planeswalkers"],
-  [/\bBattle\b/, "Batallas"],
-  [/\bInstant\b/, "Instantáneos"],
-  [/\bSorcery\b/, "Conjuros"],
-  [/\bArtifact\b/, "Artefactos"],
-  [/\bEnchantment\b/, "Encantamientos"],
-  [/\bLand\b/, "Tierras"],
-];
-
-/** Agrupa por el tipo de la cara frontal, en el orden habitual de una lista de mazo. */
-function groupByType<T extends { typeLine: string; quantity: number }>(cards: T[]) {
-  const groups = new Map<string, T[]>();
-  for (const c of cards) {
-    const front = c.typeLine.split("//")[0];
-    const label = TYPE_GROUPS.find(([re]) => re.test(front))?.[1] ?? "Otras";
-    groups.set(label, [...(groups.get(label) ?? []), c]);
-  }
-  const order = [...TYPE_GROUPS.map(([, l]) => l), "Otras"];
-  return [...groups.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
-}
-
 export default async function DeckPage({ params }: { params: Promise<{ id: string }> }) {
   const userId = await requireUserId();
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!isUuid(id)) notFound();
   let deck = await getDeck(userId, id);
   if (!deck) notFound();
   // Las cartas agregadas antes de guardar la legalidad se completan una vez desde Scryfall.

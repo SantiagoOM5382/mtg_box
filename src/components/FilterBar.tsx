@@ -9,7 +9,16 @@ import { inputClass } from "./ui";
 
 const selectClass = `${inputClass} w-auto pr-8`;
 
-export function FilterBar({ sets }: { sets: { code: string; name: string }[] }) {
+export function FilterBar({
+  sets,
+  allowPriceSort = true,
+  tradeLabel = "Para cambio",
+}: {
+  sets: { code: string; name: string }[];
+  /** En un perfil público con precios ocultos no se ofrece ordenar por precio. */
+  allowPriceSort?: boolean;
+  tradeLabel?: string;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -30,7 +39,8 @@ export function FilterBar({ sets }: { sets: { code: string; name: string }[] }) 
 
   const view = new URLSearchParams(shown);
   const colors = (view.get("colors") ?? "").split(",").filter(Boolean) as ColorFilter[];
-  const hasFilters = ["q", "colors", "set", "rarity", "type"].some((k) => view.get(k));
+  const trade = view.get("trade") === "1";
+  const hasFilters = ["q", "colors", "set", "rarity", "type", "trade"].some((k) => view.get(k));
 
   function update(changes: Record<string, string | null>) {
     const next = new URLSearchParams(latest.current);
@@ -130,14 +140,14 @@ export function FilterBar({ sets }: { sets: { code: string; name: string }[] }) 
         <label className="flex flex-col gap-1">
           <span className="text-sm text-muted">Ordenar por</span>
           <select
-            value={view.get("sort") ?? "name"}
+            value={!allowPriceSort && view.get("sort") === "price" ? "name" : (view.get("sort") ?? "name")}
             onChange={(e) => update({ sort: e.target.value === "name" ? null : e.target.value })}
             className={selectClass}
           >
             <option value="name">Nombre</option>
             <option value="set">Expansión</option>
             <option value="qty">Cantidad</option>
-            <option value="price">Precio</option>
+            {allowPriceSort && <option value="price">Precio</option>}
           </select>
         </label>
       </div>
@@ -161,6 +171,16 @@ export function FilterBar({ sets }: { sets: { code: string; name: string }[] }) 
             </button>
           );
         })}
+        <button
+          type="button"
+          aria-pressed={trade}
+          onClick={() => update({ trade: trade ? null : "1" })}
+          className={`ml-1 min-h-11 rounded-full border px-4 text-sm ${
+            trade ? "border-brass bg-brass font-medium text-brass-ink" : "border-line text-muted hover:text-ink"
+          }`}
+        >
+          {tradeLabel}
+        </button>
         {hasFilters && (
           <button
             type="button"
@@ -168,7 +188,7 @@ export function FilterBar({ sets }: { sets: { code: string; name: string }[] }) 
               clearTimers();
               setQ("");
               setType("");
-              update({ q: null, colors: null, set: null, rarity: null, type: null });
+              update({ q: null, colors: null, set: null, rarity: null, type: null, trade: null });
             }}
             className="ml-2 min-h-11 rounded-md px-3 text-brass underline-offset-4 hover:underline"
           >

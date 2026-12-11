@@ -30,6 +30,17 @@ npm run build && npx next start -p 3100
 BASE_URL=http://localhost:3100 node tests/e2e/flow.mjs
 ```
 
+## Perfil público
+
+Cada usuario decide en **Mi perfil** si su gabinete es público (`/u/<apodo>`) y qué muestra: formatos,
+mazo destacado, frase, enlace de contacto (Instagram, Facebook o `https://wa.me/...`) y si se ven precios.
+En Mi colección se marcan cartas con "La cambio / la vendo"; en el perfil solo salen para cambio las copias
+que no están en un mazo. `/jugadores` lista los gabinetes públicos. Nunca se publican el email ni el estado
+de las copias.
+
+Si `npm run db:push` pide truncar `users` al agregar la restricción única del apodo, **no aceptes**: esa
+columna es nueva y está vacía; aplica los `alter table ... add column` a mano y vuelve a correr el push.
+
 ## Desplegar en Vercel
 
 1. Sube el proyecto a un repo de GitHub e impórtalo en Vercel.

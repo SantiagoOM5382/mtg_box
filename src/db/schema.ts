@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
+  boolean,
   check,
   index,
   integer,
@@ -28,6 +30,18 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   name: text("name"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  // Perfil público: apagado por defecto; el dueño decide qué se muestra.
+  handle: text("handle").unique(),
+  isPublic: boolean("is_public").notNull().default(false),
+  formats: text("formats").array().notNull().default(sql`'{}'::text[]`),
+  contactUrl: text("contact_url"),
+  bio: text("bio"),
+  showPrices: boolean("show_prices").notNull().default(false),
+  // Avatar: recorte del arte de una carta elegida en Scryfall.
+  avatarScryfallId: uuid("avatar_scryfall_id"),
+  avatarUrl: text("avatar_url"),
+  avatarName: text("avatar_name"),
+  featuredDeckId: uuid("featured_deck_id").references((): AnyPgColumn => decks.id, { onDelete: "set null" }),
 });
 
 /** Caché local de impresiones de Scryfall (una fila por scryfall_id). */
@@ -76,6 +90,8 @@ export const collectionEntries = pgTable(
     printedName: text("printed_name"),
     localImageSmall: text("local_image_small"),
     localImageNormal: text("local_image_normal"),
+    // "La cambio / la vendo": se muestra destacada en el perfil público.
+    forTrade: boolean("for_trade").notNull().default(false),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

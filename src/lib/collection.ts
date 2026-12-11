@@ -97,6 +97,14 @@ export async function changeQuantity(userId: string, entryId: string, delta: num
   });
 }
 
+/** Marca o desmarca una entrada propia como "La cambio / la vendo". */
+export async function setForTrade(userId: string, entryId: string, value: boolean): Promise<void> {
+  await db
+    .update(collectionEntries)
+    .set({ forTrade: value })
+    .where(and(eq(collectionEntries.id, entryId), eq(collectionEntries.userId, userId)));
+}
+
 export async function removeEntry(userId: string, entryId: string): Promise<void> {
   await db
     .delete(collectionEntries)
@@ -106,13 +114,14 @@ export async function removeEntry(userId: string, entryId: string): Promise<void
 /** Precio unitario según el acabado (foil/etched usan el precio foil). */
 export const unitPrice = sql<string | null>`case when ${collectionEntries.finish} = 'nonfoil' then ${cards.priceUsd} else ${cards.priceUsdFoil} end`;
 
-function filterConditions(userId: string, f: CollectionFilters): SQL[] {
+export function filterConditions(userId: string, f: CollectionFilters): SQL[] {
   const where: SQL[] = [eq(collectionEntries.userId, userId)];
   if (f.q) {
     const like = `%${escapeLike(f.q)}%`;
     where.push(or(ilike(cards.name, like), ilike(collectionEntries.printedName, like))!);
   }
   if (f.set) where.push(eq(cards.setCode, f.set));
+  if (f.trade) where.push(eq(collectionEntries.forTrade, true));
   if (f.rarity) where.push(eq(cards.rarity, f.rarity));
   if (f.type) where.push(ilike(cards.typeLine, `%${escapeLike(f.type)}%`));
   const colors = f.colors ?? [];
@@ -144,6 +153,7 @@ export async function listCollection(userId: string, f: CollectionFilters) {
       finish: collectionEntries.finish,
       condition: collectionEntries.condition,
       language: collectionEntries.language,
+      forTrade: collectionEntries.forTrade,
       scryfallId: cards.scryfallId,
       oracleId: cards.oracleId,
       name: cards.name,

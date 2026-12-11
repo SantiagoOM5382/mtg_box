@@ -9,6 +9,7 @@ import {
   listUserSets,
   ownedBySet,
   removeEntry,
+  setForTrade,
   setsSummary,
 } from "@/lib/collection";
 import type { CardData } from "@/lib/scryfall";
@@ -106,6 +107,17 @@ describe("colección", () => {
     const [entry] = await listCollection(a, {});
     await removeEntry(a, entry.id);
     expect(await listCollection(a, {})).toHaveLength(0);
+  });
+
+  it("marca para cambio solo entradas propias y filtra por ellas", async () => {
+    await addToCollection(a, card({ name: "Lightning Bolt" }), { ...nm, quantity: 1 });
+    await addToCollection(a, card({ name: "Opt" }), { ...nm, quantity: 1 });
+    const bolt = (await listCollection(a, {})).find((r) => r.name === "Lightning Bolt")!;
+    expect(bolt.forTrade).toBe(false);
+    await setForTrade(b, bolt.id, true);
+    expect(await listCollection(a, { trade: true })).toEqual([]);
+    await setForTrade(a, bolt.id, true);
+    expect((await listCollection(a, { trade: true })).map((r) => r.name)).toEqual(["Lightning Bolt"]);
   });
 
   describe("filtros", () => {
