@@ -39,3 +39,19 @@ export function withCard(search: string, key: string | null): string {
   if (key) p.set("carta", key);
   return `?${p.toString()}`;
 }
+
+type StageFace = { name: string; imageNormal: string | null; imageLarge: string | null };
+
+/**
+ * Imágenes de cada cara para voltear la carta grande, o null si no se voltea. Si la copia está en otro
+ * idioma y Scryfall no tiene esa edición localizada, el frente es la imagen de la copia y el reverso el de
+ * Scryfall: así voltear nunca deja la carta en blanco.
+ */
+export function stageImages<F extends StageFace>(
+  detail: { lang: string; flippable: boolean; faces: F[] } | null,
+  item: { lang: string; imageNormal: string | null },
+): F[] | null {
+  if (!detail?.flippable) return null;
+  const own = detail.lang === item.lang || item.lang === "en";
+  return detail.faces.map((f, i) => (i === 0 && !own ? { ...f, imageNormal: item.imageNormal, imageLarge: null } : f));
+}

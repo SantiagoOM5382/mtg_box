@@ -17,9 +17,9 @@ import { IconChevronLeft, IconChevronRight, IconClose, IconExternal, IconFlip, I
 import { ManaCost, RulesText } from "@/components/ManaText";
 import { SetIcon } from "@/components/SetIcon";
 import { Badge, IconButton } from "@/components/ui";
-import type { CardDetail, CardFace } from "@/lib/card-detail";
+import { priceFor, type CardDetail, type CardFace } from "@/lib/card-detail";
 import { FINISH_LABEL, formatUsd, LANGUAGE_LABEL, RARITY_LABEL } from "@/lib/format";
-import { neighbors, type ViewerItem } from "@/lib/viewer";
+import { neighbors, stageImages, type ViewerItem } from "@/lib/viewer";
 import { cssSafe } from "./ViewerTrigger";
 
 const FORMATS: [string, string][] = [
@@ -107,10 +107,22 @@ export function CardViewer({ item, items, keys, onNavigate, onClose }: Props) {
     setFace(0);
   }
 
+  const closing = useRef(false);
+  const closeOnce = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    onClose();
+  }, [onClose]);
+
   useEffect(() => {
     const d = dialog.current;
+    closing.current = false; // en desarrollo (StrictMode) el efecto se monta dos veces
     if (d && !d.open) d.showModal();
-    return () => d?.close();
+    return () => {
+      // Cerrar al desmontar no es "el usuario cerró": no debe tocar la URL.
+      closing.current = true;
+      d?.close();
+    };
   }, []);
 
   useEffect(() => {
@@ -141,10 +153,13 @@ export function CardViewer({ item, items, keys, onNavigate, onClose }: Props) {
       aria-labelledby="ficha-nombre"
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        closeOnce();
       }}
+      // El navegador puede cerrar el <dialog> sin un "cancel" cancelable (p. ej. el gesto Atrás de Android):
+      // igual hay que quitar ?carta= para que la ficha no quede montada e invisible.
+      onClose={closeOnce}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) closeOnce();
       }}
       className="fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden bg-transparent p-0 text-ink backdrop:bg-felt-night/80 backdrop:backdrop-blur-sm"
     >
@@ -166,7 +181,7 @@ export function CardViewer({ item, items, keys, onNavigate, onClose }: Props) {
       <div
         className="relative flex size-full flex-col overflow-y-auto overscroll-contain md:flex-row md:items-center md:justify-center md:gap-10 md:overflow-hidden md:px-10"
         onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
+          if (e.target === e.currentTarget) closeOnce();
         }}
       >
         {/* Barra superior: posición y cerrar */}
@@ -174,7 +189,7 @@ export function CardViewer({ item, items, keys, onNavigate, onClose }: Props) {
           <span className="tabular px-3 text-sm text-muted" aria-live="polite">
             {position} de {keys.length}
           </span>
-          <IconButton label="Cerrar" onClick={onClose} className="text-ink hover:bg-ink/10">
+          <IconButton label="Cerrar" onClick={closeOnce} className="text-ink hover:bg-ink/10">
             <IconClose className="size-6" />
           </IconButton>
         </div>
@@ -243,7 +258,7 @@ export function CardViewer({ item, items, keys, onNavigate, onClose }: Props) {
                 </button>
               )}
               {(detail.flippable ? [faces[face]] : faces).map((f, i) => (
-                <FaceText key={`${f.name}-${i}`} face={f} showCost={faces.length > 1} />
+                <FaceText key={`${item.key}-${f.name}-${i}`} face={f} showCost={faces.length > 1} />
               ))}
 
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-line/60 pt-4 text-sm">
@@ -269,7 +284,7 @@ export function CardViewer({ item, items, keys, onNavigate, onClose }: Props) {
                   <>
                     <dt className="text-muted">Precio</dt>
                     <dd className="tabular">
-                      {formatUsd(item.finish === "nonfoil" ? detail.prices.usd : detail.prices.usdFoil)}
+                      {formatUsd(priceFor(detail.prices, item.finish))}
                       {item.lang !== "en" && <span className="text-muted"> (ref. inglés)</span>}
                     </dd>
                   </>
@@ -297,7 +312,7 @@ export function CardViewer({ item, items, keys, onNavigate, onClose }: Props) {
             </>
           )}
 
-          {item.owner && <OwnerBlock item={item} />}
+          {item.owner && <OwnerBlock key={item.key} item={item} />}
           {item.public && <PublicBlock item={item} />}
 
           {detail?.scryfallUri && (
@@ -376,7 +391,7 @@ function CardStage({
   // La imagen de la copia (p. ej. en español) manda si Scryfall no tiene esa edición localizada.
   const useDetailImages = detail && (detail.lang === item.lang || item.lang === "en");
   const faces = detail?.faces ?? [];
-  const imgs = detail?.flippable && useDetailImages ? faces : null;
+  const imgs = stageImages(detail, item);
 
   return (
     <div

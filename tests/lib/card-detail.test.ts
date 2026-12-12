@@ -4,7 +4,8 @@ import dfc from "../fixtures/scryfall/dfc.json";
 import split from "../fixtures/scryfall/split.json";
 import normalEs from "../fixtures/scryfall/normal-es.json";
 import notFound from "../fixtures/scryfall/not-found.json";
-import { mapCardDetail } from "@/lib/card-detail";
+import { CARD_LANGS, isCardLang, mapCardDetail, priceFor } from "@/lib/card-detail";
+import { LANGUAGES } from "@/db/schema";
 import { getCardDetail } from "@/lib/scryfall";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -102,5 +103,29 @@ describe("getCardDetail", () => {
   it("devuelve null si la carta no existe", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(notFound), { status: 404 })));
     expect(await getCardDetail(normal.id, "es")).toBeNull();
+  });
+});
+
+describe("isCardLang", () => {
+  it("solo acepta los idiomas que la app guarda", () => {
+    expect(isCardLang("es")).toBe(true);
+    expect(isCardLang("zhs")).toBe(true);
+    expect(isCardLang("aa")).toBe(false);
+    expect(isCardLang("ES")).toBe(false);
+  });
+  it("coincide con los idiomas de la base de datos", () => {
+    expect([...CARD_LANGS]).toEqual([...LANGUAGES]);
+  });
+});
+
+describe("priceFor", () => {
+  const prices = { usd: "1.00", usdFoil: "5.00", usdEtched: "9.00" };
+  it("cada acabado usa su propio precio", () => {
+    expect(priceFor(prices, "nonfoil")).toBe("1.00");
+    expect(priceFor(prices, "foil")).toBe("5.00");
+    expect(priceFor(prices, "etched")).toBe("9.00");
+  });
+  it("si no hay precio etched, usa el foil como referencia", () => {
+    expect(priceFor({ ...prices, usdEtched: null }, "etched")).toBe("5.00");
   });
 });

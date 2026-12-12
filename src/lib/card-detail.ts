@@ -33,7 +33,7 @@ export type CardDetail = {
   artist: string | null;
   releasedAt: string | null;
   legalities: Record<string, string>;
-  prices: { usd: string | null; usdFoil: string | null };
+  prices: Prices;
   scryfallUri: string | null;
 };
 
@@ -127,7 +127,24 @@ export function mapCardDetail(raw: unknown, localized: unknown | null): CardDeta
     artist: n(c.artist ?? baseFaces[0]?.artist),
     releasedAt: n(c.released_at),
     legalities: c.legalities ?? {},
-    prices: { usd: c.prices?.usd ?? null, usdFoil: c.prices?.usd_foil ?? c.prices?.usd_etched ?? null },
+    prices: { usd: c.prices?.usd ?? null, usdFoil: c.prices?.usd_foil ?? null, usdEtched: c.prices?.usd_etched ?? null },
     scryfallUri: n(c.scryfall_uri),
   };
+}
+
+/** Idiomas que la app guarda; igual a LANGUAGES de la BD (aquí sin importarla, para seguir siendo pura). */
+export const CARD_LANGS: readonly string[] = ["en", "es", "fr", "de", "it", "pt", "ja", "ko", "ru", "zhs", "zht"];
+
+/** Solo los idiomas que la app guarda: evita pedir a Scryfall idiomas inventados. */
+export function isCardLang(lang: string): boolean {
+  return CARD_LANGS.includes(lang);
+}
+
+export type Prices = { usd: string | null; usdFoil: string | null; usdEtched: string | null };
+
+/** Precio de referencia según el acabado de la copia; etched cae al foil si Scryfall no lo trae. */
+export function priceFor(p: Prices, finish: string): string | null {
+  if (finish === "nonfoil") return p.usd;
+  if (finish === "etched") return p.usdEtched ?? p.usdFoil;
+  return p.usdFoil ?? p.usdEtched;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { neighbors, withCard } from "@/lib/viewer";
+import { neighbors, stageImages, withCard } from "@/lib/viewer";
 
 describe("neighbors", () => {
   it("da la anterior y la siguiente", () => {
@@ -25,5 +25,19 @@ describe("withCard", () => {
     expect(withCard("?q=bolt&carta=x", null)).toBe("?q=bolt");
     expect(withCard("?carta=x", null)).toBe("?");
     expect(withCard("", null)).toBe("?");
+  });
+});
+
+describe("stageImages", () => {
+  const face = (name: string, img: string) => ({ name, imageNormal: img, imageLarge: img + "L" });
+  const detail = { lang: "en", flippable: true, faces: [face("Frente", "f"), face("Reverso", "r")] };
+
+  it("una copia en otro idioma sin imagen localizada conserva su frente y usa el reverso de Scryfall", () => {
+    const imgs = stageImages(detail, { lang: "es", imageNormal: "copia" })!;
+    expect(imgs.map((f) => f.imageNormal)).toEqual(["copia", "r"]);
+  });
+
+  it("sin dos caras con imagen no hay volteo", () => {
+    expect(stageImages({ ...detail, flippable: false }, { lang: "en", imageNormal: "x" })).toBeNull();
   });
 });

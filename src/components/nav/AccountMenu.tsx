@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { logoutAction } from "@/app/(auth)/actions";
 import { Avatar } from "@/components/Avatar";
@@ -13,6 +15,11 @@ type Props = {
 
 const item =
   "flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-ink transition-colors hover:bg-raised";
+
+/** Cierra el menú al elegir un enlace: con navegación del cliente el popover seguiría abierto. */
+function hideMenu() {
+  document.getElementById("menu-cuenta")?.hidePopover();
+}
 
 /** Menú de cuenta: el avatar abre un popover nativo con el perfil y la salida. */
 export function AccountMenu({ name, email, avatarUrl, handle, isPublic }: Props) {
@@ -40,12 +47,12 @@ export function AccountMenu({ name, email, avatarUrl, handle, isPublic }: Props)
           </div>
         </div>
         <div className="flex flex-col gap-0.5 py-2">
-          <Link href="/perfil" className={item}>
+          <Link href="/perfil" className={item} onClick={hideMenu}>
             <IconUser className="size-5 text-muted" />
             Mi perfil
           </Link>
           {isPublic && handle && (
-            <Link href={`/u/${handle}`} className={item}>
+            <Link href={`/u/${handle}`} className={item} onClick={hideMenu}>
               <IconExternal className="size-5 text-muted" />
               Ver mi perfil público
             </Link>

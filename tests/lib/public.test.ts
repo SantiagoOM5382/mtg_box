@@ -189,9 +189,16 @@ describe("lectura pública", () => {
   describe("showcaseCards", () => {
     it("solo usuarios públicos aportan cartas cuando existe alguno", async () => {
       await addToCollection(b, card({ name: "Secreta", priceUsd: "999.00" }), { finish: "nonfoil", condition: "NM", quantity: 1 });
-      const names = (await showcaseCards()).map((c) => c.name);
-      expect(names).toContain("Lightning Bolt");
-      expect(names).not.toContain("Secreta");
+      // Ana (pública) tiene 2 cartas distintas: con limit 2 no entra la carta cara de Beto (privado).
+      const names = (await showcaseCards(2)).map((c) => c.name);
+      expect(names.sort()).toEqual(["Aether Vial", "Lightning Bolt"]);
+    });
+
+    it("si los públicos no alcanzan, completa con otras cartas guardadas", async () => {
+      await addToCollection(b, card({ name: "Secreta", priceUsd: "999.00" }), { finish: "nonfoil", condition: "NM", quantity: 1 });
+      const names = (await showcaseCards(7)).map((c) => c.name);
+      expect(names.slice(0, 2).sort()).toEqual(["Aether Vial", "Lightning Bolt"]);
+      expect(names).toContain("Secreta");
     });
 
     it("sin públicos, cae a la tabla cards", async () => {

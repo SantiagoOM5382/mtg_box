@@ -1,3 +1,4 @@
+import { isCardLang } from "@/lib/card-detail";
 import { isUuid } from "@/lib/routes";
 import { getCardDetail, ScryfallError } from "@/lib/scryfall";
 
@@ -5,7 +6,7 @@ import { getCardDetail, ScryfallError } from "@/lib/scryfall";
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const lang = new URL(req.url).searchParams.get("lang") ?? "en";
-  if (!isUuid(id) || !/^[a-z]{2,3}$/.test(lang)) {
+  if (!isUuid(id) || !isCardLang(lang)) {
     return Response.json({ error: "Carta inválida." }, { status: 400 });
   }
   try {

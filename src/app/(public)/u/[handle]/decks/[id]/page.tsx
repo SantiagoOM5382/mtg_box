@@ -9,7 +9,7 @@ import { artCrop } from "@/lib/contact";
 import { CardGallery } from "@/components/viewer/CardGallery";
 import { ViewerTrigger } from "@/components/viewer/ViewerTrigger";
 import type { DeckZone } from "@/db/schema";
-import { groupByType } from "@/lib/deck-groups";
+import { groupByType, inDisplayOrder } from "@/lib/deck-groups";
 import { FORMAT_LABEL, ZONE_LABEL } from "@/lib/deck-rules";
 import { FINISH_LABEL } from "@/lib/format";
 import { getPublicDeck } from "@/lib/public";
@@ -49,7 +49,7 @@ export default async function PublicDeckPage({ params }: Props) {
   const cover = coverSource?.imageNormal ? artCrop(coverSource.imageNormal) : null;
 
   return (
-    <CardGallery items={deck.cards.map((c) => fromDeckCard(c.key, c, p.showPrices))}>
+    <CardGallery items={inDisplayOrder(deck.cards, zones).map((c) => fromDeckCard(c.key, c, p.showPrices))}>
     <div className="flex flex-col gap-6">
       <Link
         href={`/u/${p.handle}?tab=mazos`}

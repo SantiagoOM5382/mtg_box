@@ -231,7 +231,7 @@ export async function resolvedAvatar(userId: string): Promise<string | null> {
 
 /**
  * Cartas para la portada: las de mayor precio de los gabinetes públicos, sin repetir carta (oracle_id).
- * Si nadie es público, cualquier carta guardada. Solo id, nombre e imagen: nada del dueño ni precios.
+ * Si no alcanzan (o nadie es público), se completa con otras cartas guardadas. Solo id, nombre e imagen: nada del dueño ni precios.
  */
 export async function showcaseCards(
   limit = 7,
@@ -244,8 +244,10 @@ export async function showcaseCards(
   };
   const byPrice = sql`${cards.priceUsd} desc nulls last`;
   const pool = limit * 8;
+  const fromCards = () =>
+    db.select(cols).from(cards).where(isNotNull(cards.imageNormal)).orderBy(byPrice, asc(cards.name)).limit(pool);
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(users).where(eq(users.isPublic, true));
-  const rows =
+  const publicRows =
     n > 0
       ? await db
           .select(cols)
@@ -255,15 +257,20 @@ export async function showcaseCards(
           .where(and(eq(users.isPublic, true), isNotNull(cards.imageNormal)))
           .orderBy(byPrice, asc(cards.name))
           .limit(pool)
-      : await db.select(cols).from(cards).where(isNotNull(cards.imageNormal)).orderBy(byPrice, asc(cards.name)).limit(pool);
+      : [];
   const seen = new Set<string>();
   const out: { scryfallId: string; name: string; imageNormal: string }[] = [];
-  for (const r of rows) {
-    const key = r.oracleId ?? r.scryfallId;
-    if (seen.has(key) || !r.imageNormal) continue;
-    seen.add(key);
-    out.push({ scryfallId: r.scryfallId, name: r.name, imageNormal: r.imageNormal });
-    if (out.length === limit) break;
-  }
+  const take = (rows: typeof publicRows) => {
+    for (const r of rows) {
+      if (out.length === limit) return;
+      const key = r.oracleId ?? r.scryfallId;
+      if (seen.has(key) || !r.imageNormal) continue;
+      seen.add(key);
+      out.push({ scryfallId: r.scryfallId, name: r.name, imageNormal: r.imageNormal });
+    }
+  };
+  take(publicRows);
+  // Si los gabinetes públicos no alcanzan, se completa con otras cartas guardadas (solo nombre e imagen).
+  if (out.length < limit) take(await fromCards());
   return out;
 }

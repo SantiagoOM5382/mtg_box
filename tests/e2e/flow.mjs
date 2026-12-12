@@ -85,6 +85,11 @@ try {
   await page.getByRole("heading", { name: "Tu gabinete está vacío" }).waitFor();
   check(true, "usuario nuevo ve el gabinete vacío");
   await page.screenshot({ path: `${SHOTS}/1-vacio.png` });
+  await page.getByRole("button", { name: "Cuenta" }).click();
+  await page.locator("#menu-cuenta").getByRole("link", { name: "Mi perfil" }).click();
+  await page.waitForURL("**/perfil");
+  await page.waitForTimeout(300);
+  check((await page.locator("#menu-cuenta:popover-open").count()) === 0, "el menú de cuenta se cierra al navegar");
 
   await addCard(page, "Lightning Bolt", 2);
   await settle(page);
@@ -123,15 +128,41 @@ try {
   check((await cmdChip.textContent()).includes("Legal"), "la ficha muestra coste de maná y legalidad");
   await settle(page);
   await page.screenshot({ path: `${SHOTS}/3b-ficha.png` });
+  // Marcar en la ficha y pasar a otra carta: el interruptor debe mostrar el estado de la nueva carta.
+  await ficha.getByRole("button", { name: "La cambio / la vendo" }).click();
+  await ficha.getByRole("button", { name: "La cambio / la vendo", pressed: true }).waitFor();
   await page.keyboard.press("ArrowLeft");
   await page.getByRole("dialog", { name: /Counterspell/ }).waitFor();
   check(true, "← pasa a la carta anterior");
+  check(
+    (await page.getByRole("dialog").getByRole("button", { name: "La cambio / la vendo" }).getAttribute("aria-pressed")) === "false",
+    "al cambiar de carta, 'La cambio' muestra el estado de la nueva carta",
+  );
+  await page.keyboard.press("ArrowRight");
+  await page.getByRole("dialog", { name: /Lightning Bolt/ }).waitFor();
+  await page.getByRole("dialog").getByRole("button", { name: "La cambio / la vendo", pressed: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "La cambio / la vendo", pressed: false }).waitFor();
+  await page.keyboard.press("ArrowLeft");
+  await page.getByRole("dialog", { name: /Counterspell/ }).waitFor();
   await page.goBack();
   await page.getByRole("dialog").waitFor({ state: "detached" });
   check(!page.url().includes("carta="), "Atrás cierra la ficha");
   await page.goto(`${BASE}/collection?carta=no-existe`);
   await page.locator("main ul[aria-label='Cartas'] > li").first().waitFor();
   check((await page.getByRole("dialog").count()) === 0, "una carta que no está en la URL no abre nada");
+  // Si el navegador cierra la ficha por su cuenta (sin pasar por Esc), la URL y la ficha deben quedar en orden.
+  await page.goto(`${BASE}/collection`);
+  await page.getByRole("button", { name: "Ver Lightning Bolt en grande" }).click();
+  await page.waitForURL(/carta=/);
+  await page.getByRole("dialog", { name: /Lightning Bolt/ }).waitFor();
+  await page.evaluate(() => document.querySelector("dialog[aria-labelledby=ficha-nombre]")?.close());
+  await page.waitForFunction(() => !location.search.includes("carta="));
+  check(true, "si el navegador cierra la ficha, se quita ?carta= de la URL");
+  await page.getByRole("button", { name: "Ver Lightning Bolt en grande" }).click();
+  await page.getByRole("dialog", { name: /Lightning Bolt/ }).waitFor();
+  check(true, "y la misma carta se puede volver a abrir");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
 
   // Filtro rojo
   await page.getByRole("button", { name: "Rojo" }).click();

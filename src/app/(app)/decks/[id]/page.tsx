@@ -7,7 +7,7 @@ import { ensureCardDetails } from "@/lib/backfill";
 import { deckCounts, FORMAT_LABEL, validateDeck, ZONE_LABEL } from "@/lib/deck-rules";
 import { getDeck } from "@/lib/decks";
 import { isUuid } from "@/lib/routes";
-import { groupByType } from "@/lib/deck-groups";
+import { groupByType, inDisplayOrder } from "@/lib/deck-groups";
 import { CardImage } from "@/components/CardImage";
 import { IconChevronLeft } from "@/components/icons";
 import { CardGallery } from "@/components/viewer/CardGallery";
@@ -41,7 +41,7 @@ export default async function DeckPage({ params }: { params: Promise<{ id: strin
     : { commander: "", main: "60+", side: "≤15" };
   const items = (z: DeckZone): (DeckItem & { typeLine: string })[] => deck.cards.filter((c) => c.zone === z);
 
-  const viewerItems = deck.cards.map((c) => fromDeckCard(`${c.entryId}-${c.zone}`, c, true));
+  const viewerItems = inDisplayOrder(deck.cards, zones).map((c) => fromDeckCard(`${c.entryId}-${c.zone}`, c, true));
 
   const commanderCard = deck.cards.find((c) => c.zone === "commander");
   const coverSource = commanderCard ?? deck.cards.find((c) => c.zone === "main");

@@ -20,3 +20,14 @@ export function groupByType<T extends { typeLine: string; quantity: number }>(ca
   const order = [...TYPE_GROUPS.map(([, l]) => l), "Otras"];
   return [...groups.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
 }
+
+/** Las cartas en el orden en que la página del mazo las muestra (zona, luego grupo de tipo), para el visor. */
+export function inDisplayOrder<T extends { zone: string; typeLine: string; quantity: number }>(
+  cards: T[],
+  zones: string[],
+): T[] {
+  return zones.flatMap((z) => {
+    const list = cards.filter((c) => c.zone === z);
+    return z === "commander" ? list : groupByType(list).flatMap(([, cs]) => cs);
+  });
+}
