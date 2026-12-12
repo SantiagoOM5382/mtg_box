@@ -2,6 +2,8 @@
 export function isPublicPath(pathname: string): boolean {
   if (pathname === "/") return true;
   if (pathname === "/jugadores" || pathname.startsWith("/jugadores/")) return true;
+  // Detalle de una carta para la ficha: solo datos públicos de Scryfall.
+  if (/^\/api\/cards\/[^/]+$/.test(pathname)) return true;
   return /^\/u\/[^/]+(\/.*)?$/.test(pathname);
 }
 

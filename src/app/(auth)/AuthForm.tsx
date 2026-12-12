@@ -15,7 +15,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
 
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
-      <h1 className="font-display text-2xl font-medium">
+      <h1 className="font-display text-3xl font-medium">
         {isRegister ? "Crea tu cuenta" : "Entra a tu colección"}
       </h1>
 

@@ -1,6 +1,7 @@
 import { and, asc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { cards, collectionEntries, deckCards, decks, type DeckFormat, type DeckZone } from "@/db/schema";
+import { artCrop } from "./contact";
 
 export type DeckResult = { ok: true } | { ok: false; error: "NOT_FOUND" } | { ok: false; error: "NO_COPIES"; free: number };
 
@@ -19,6 +20,10 @@ export async function deleteDeck(userId: string, deckId: string): Promise<void> 
   await db.delete(decks).where(ownDeck(userId, deckId));
 }
 
+function identityOf(letters: string | null | undefined): string[] {
+  return ["W", "U", "B", "R", "G"].filter((c) => letters?.includes(c));
+}
+
 export async function listDecks(userId: string) {
   const rows = await db
     .select({ id: decks.id, name: decks.name, format: decks.format })
@@ -32,6 +37,7 @@ export async function listDecks(userId: string) {
       zone: deckCards.zone,
       qty: sql<string>`sum(${deckCards.quantity})`,
       image: sql<string | null>`min(coalesce(${collectionEntries.localImageNormal}, ${cards.imageNormal}))`,
+      colors: sql<string | null>`string_agg(array_to_string(${cards.colorIdentity}, ''), '')`,
     })
     .from(deckCards)
     .innerJoin(collectionEntries, eq(collectionEntries.id, deckCards.entryId))
@@ -46,6 +52,13 @@ export async function listDecks(userId: string) {
       main: Number(zone("main")?.qty ?? 0),
       side: Number(zone("side")?.qty ?? 0),
       commanderImage: zone("commander")?.image ?? null,
+      /** Arte recortado para la portada: el del comandante o, si no hay, el de una carta del mazo. */
+      coverArt: (() => {
+        const img = zone("commander")?.image ?? zone("main")?.image ?? zone("side")?.image;
+        return img ? artCrop(img) : null;
+      })(),
+      /** Identidad de color: la del comandante si lo hay; si no, la de todas sus cartas (WUBRG). */
+      colors: identityOf(zone("commander")?.colors ?? counts.filter((c) => c.deckId === r.id).map((c) => c.colors).join("")),
     };
   });
 }
@@ -65,6 +78,7 @@ export async function getDeck(userId: string, deckId: string) {
       finish: collectionEntries.finish,
       language: collectionEntries.language,
       printedName: collectionEntries.printedName,
+      scryfallId: cards.scryfallId,
       oracleId: cards.oracleId,
       name: cards.name,
       typeLine: cards.typeLine,

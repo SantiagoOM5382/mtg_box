@@ -43,7 +43,7 @@ export function AvatarPicker({
   }
 
   return (
-    <section aria-labelledby="avatar-h" className="flex flex-col gap-4 rounded-lg border border-line bg-surface/60 p-4">
+    <section aria-labelledby="avatar-h" className="flex flex-col gap-4 rounded-xl border border-line bg-surface/60 p-4 sm:p-5">
       <h2 id="avatar-h" className="font-display text-xl font-medium">
         Avatar
       </h2>

@@ -15,20 +15,27 @@ export default async function ProfilePage() {
     resolvedAvatar(userId),
   ]);
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="font-display text-3xl font-medium">Mi perfil</h1>
+        <h1 className="font-display text-4xl font-medium">Mi perfil</h1>
         <p className="text-muted">
           Decide si tu gabinete se ve en público y qué muestra. Tu email y el estado de tus cartas nunca se
           publican.
         </p>
       </div>
-      <AvatarPicker
+      <ProfileForm
+        initial={profile}
+        decks={decks.map((d) => ({ id: d.id, name: d.name, format: d.format }))}
         name={profile.name || profile.handle || "?"}
         avatarUrl={shownAvatar}
-        avatarName={profile.avatarName}
+        avatarSlot={
+          <AvatarPicker
+            name={profile.name || profile.handle || "?"}
+            avatarUrl={shownAvatar}
+            avatarName={profile.avatarName}
+          />
+        }
       />
-      <ProfileForm initial={profile} decks={decks.map((d) => ({ id: d.id, name: d.name, format: d.format }))} />
     </div>
   );
 }

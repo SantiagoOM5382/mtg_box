@@ -14,6 +14,7 @@ import {
   publicSummary,
   resolvedAvatar,
   shareImage,
+  showcaseCards,
 } from "@/lib/public";
 import type { CardData } from "@/lib/scryfall";
 import { db, resetDb } from "../setup-db";
@@ -183,5 +184,31 @@ describe("lectura pública", () => {
     await db.update(users).set({ featuredDeckId: deck }).where(eq(users.id, a));
     await db.update(cards).set({ imageNormal: "https://cards.scryfall.io/normal/front/b/o/bolt.jpg" });
     expect(await resolvedAvatar(a)).toBe("https://cards.scryfall.io/art_crop/front/b/o/bolt.jpg");
+  });
+
+  describe("showcaseCards", () => {
+    it("solo usuarios públicos aportan cartas cuando existe alguno", async () => {
+      await addToCollection(b, card({ name: "Secreta", priceUsd: "999.00" }), { finish: "nonfoil", condition: "NM", quantity: 1 });
+      const names = (await showcaseCards()).map((c) => c.name);
+      expect(names).toContain("Lightning Bolt");
+      expect(names).not.toContain("Secreta");
+    });
+
+    it("sin públicos, cae a la tabla cards", async () => {
+      await db.update(users).set({ isPublic: false });
+      expect((await showcaseCards()).length).toBeGreaterThan(0);
+    });
+
+    it("nunca repite un oracle_id", async () => {
+      await addToCollection(a, { ...bolt, scryfallId: randomUUID(), setCode: "lea" }, { finish: "nonfoil", condition: "NM", quantity: 1 });
+      const ids = await showcaseCards();
+      expect(ids.filter((c) => c.name === "Lightning Bolt")).toHaveLength(1);
+    });
+
+    it("respeta limit y no expone precios ni dueño", async () => {
+      const rows = await showcaseCards(1);
+      expect(rows).toHaveLength(1);
+      expect(Object.keys(rows[0]).sort()).toEqual(["imageNormal", "name", "scryfallId"]);
+    });
   });
 });

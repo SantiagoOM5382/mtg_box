@@ -7,8 +7,11 @@ describe("isPublicPath", () => {
       expect(isPublicPath(p), p).toBe(true);
     }
   });
+  it("el detalle de una carta es público (datos de Scryfall, nada del usuario)", () => {
+    expect(isPublicPath("/api/cards/abc")).toBe(true);
+  });
   it("el resto sigue siendo privado", () => {
-    for (const p of ["/collection", "/perfil", "/user", "/uploads", "/u", "/decks", "/jugadoresx", "/api/export"]) {
+    for (const p of ["/collection", "/perfil", "/user", "/uploads", "/u", "/decks", "/jugadoresx", "/api/export", "/api/scryfall/prints", "/api/cards"]) {
       expect(isPublicPath(p), p).toBe(false);
     }
   });

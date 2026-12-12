@@ -132,9 +132,12 @@ export async function getPublicDeck(p: PublicProfile, deckId: string) {
       key,
       zone: c.zone,
       quantity: c.quantity,
+      scryfallId: c.scryfallId,
       name: c.name,
       printedName: c.printedName,
       typeLine: c.typeLine,
+      manaValue: c.manaValue,
+      colorIdentity: c.colorIdentity,
       setCode: c.setCode,
       collectorNumber: c.collectorNumber,
       finish: c.finish,
@@ -224,4 +227,43 @@ export async function shareImage(p: PublicProfile): Promise<string | null> {
 export async function resolvedAvatar(userId: string): Promise<string | null> {
   const [r] = await db.select({ url: avatarSql() }).from(users).where(eq(users.id, userId));
   return r?.url ?? null;
+}
+
+/**
+ * Cartas para la portada: las de mayor precio de los gabinetes públicos, sin repetir carta (oracle_id).
+ * Si nadie es público, cualquier carta guardada. Solo id, nombre e imagen: nada del dueño ni precios.
+ */
+export async function showcaseCards(
+  limit = 7,
+): Promise<{ scryfallId: string; name: string; imageNormal: string }[]> {
+  const cols = {
+    scryfallId: cards.scryfallId,
+    oracleId: cards.oracleId,
+    name: cards.name,
+    imageNormal: cards.imageNormal,
+  };
+  const byPrice = sql`${cards.priceUsd} desc nulls last`;
+  const pool = limit * 8;
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(users).where(eq(users.isPublic, true));
+  const rows =
+    n > 0
+      ? await db
+          .select(cols)
+          .from(collectionEntries)
+          .innerJoin(cards, eq(cards.scryfallId, collectionEntries.cardId))
+          .innerJoin(users, eq(users.id, collectionEntries.userId))
+          .where(and(eq(users.isPublic, true), isNotNull(cards.imageNormal)))
+          .orderBy(byPrice, asc(cards.name))
+          .limit(pool)
+      : await db.select(cols).from(cards).where(isNotNull(cards.imageNormal)).orderBy(byPrice, asc(cards.name)).limit(pool);
+  const seen = new Set<string>();
+  const out: { scryfallId: string; name: string; imageNormal: string }[] = [];
+  for (const r of rows) {
+    const key = r.oracleId ?? r.scryfallId;
+    if (seen.has(key) || !r.imageNormal) continue;
+    seen.add(key);
+    out.push({ scryfallId: r.scryfallId, name: r.name, imageNormal: r.imageNormal });
+    if (out.length === limit) break;
+  }
+  return out;
 }

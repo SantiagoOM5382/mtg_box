@@ -52,7 +52,7 @@ export function AddFromCollection({ deckId, zones }: { deckId: string; zones: De
   }
 
   return (
-    <section aria-labelledby={`${inputId}-h`} className="flex flex-col gap-3 rounded-lg border border-line bg-surface/60 p-4">
+    <section aria-labelledby={`${inputId}-h`} className="flex flex-col gap-3 rounded-xl border border-line bg-surface/60 p-4">
       <h2 id={`${inputId}-h`} className="font-display text-xl font-medium">
         Agregar de mi colección
       </h2>

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { CardSearch } from "@/components/CardSearch";
@@ -28,22 +29,45 @@ export function AddCardFlow({ initialName }: { initialName?: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div aria-live="polite" className="min-h-6">
+      <div aria-live="polite">
         {last && (
-          <p className="rounded-md border border-ok/40 bg-ok/10 px-3 py-2">
-            Agregaste {last.added} × {last.name} ({last.setCode.toUpperCase()}
-            {last.language !== "en" ? `, ${LANGUAGE_LABEL[last.language]?.toLowerCase()}` : ""}). Ahora tienes{" "}
-            <strong className="text-brass">{last.quantity}</strong>.{" "}
-            <Link href="/collection" className="text-brass underline-offset-4 hover:underline">
-              Ver colección
-            </Link>
-          </p>
+          <div
+            key={`${last.entryId}-${last.quantity}`}
+            className="flex animate-[rise_320ms_var(--ease-out-expo)] items-center gap-4 rounded-xl border border-ok/40 bg-ok/10 p-3 motion-reduce:animate-none"
+          >
+            {last.image && (
+              <Image
+                src={last.image}
+                alt=""
+                width={146}
+                height={204}
+                className="h-auto w-12 shrink-0 rounded-[4.75%/3.4%] shadow-card"
+              />
+            )}
+            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+              <p>
+                Agregaste {last.added} × {last.name} ({last.setCode.toUpperCase()}
+                {last.language !== "en" ? `, ${LANGUAGE_LABEL[last.language]?.toLowerCase()}` : ""}). Ahora tienes{" "}
+                <strong className="tabular text-brass">{last.quantity}</strong>.
+              </p>
+              <Link
+                href={`/collection?carta=${encodeURIComponent(last.entryId)}`}
+                className="shrink-0 text-brass underline-offset-4 hover:underline"
+              >
+                Ver en mi colección
+              </Link>
+            </div>
+          </div>
         )}
       </div>
-      <div className="max-w-xl">
+      <div className="max-w-2xl">
         <CardSearch
           key={round}
-          onSelect={setName}
+          onSelect={(n, m) => {
+            setName(n);
+            // Si la buscó por su nombre en español, lo más probable es que la copia sea en español.
+            if (m.lang === "es") setLanguage("es");
+          }}
           inputRef={inputRef}
           initialQuery={round === 0 ? initialName : undefined}
         />

@@ -1,9 +1,13 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useOptimistic, useState, useTransition } from "react";
 import { changeQuantityAction, removeAction, setForTradeAction } from "@/app/(app)/collection/actions";
+import { CardImage } from "@/components/CardImage";
+import { IconPlus, IconSwap, IconTrash } from "@/components/icons";
+import { SetIcon } from "@/components/SetIcon";
+import { Badge, IconButton } from "@/components/ui";
+import { ViewerTrigger } from "@/components/viewer/ViewerTrigger";
 import type { CollectionRow } from "@/lib/collection";
 import { CONDITION_LABEL, FINISH_LABEL, formatUsd, LANGUAGE_LABEL } from "@/lib/format";
 
@@ -55,66 +59,47 @@ export function CardTile({ row, decks = [] }: Props) {
 
   const foil = row.finish !== "nonfoil";
   const inDecks = decks.reduce((n, d) => n + d.quantity, 0);
+  const label = row.printedName ?? row.name;
+  const free = Math.max(0, qty - inDecks);
 
   return (
-    <li className="group relative flex flex-col gap-2" aria-busy={pending || undefined}>
+    <li className="flex flex-col gap-2.5" aria-busy={pending || undefined}>
       <div className="relative">
-        {row.imageNormal ? (
-          <Image
-            src={row.imageNormal}
-            alt={row.name}
-            width={488}
-            height={680}
-            sizes="(min-width: 1280px) 220px, (min-width: 640px) 30vw, 45vw"
-            className={`aspect-[488/680] w-full rounded-[4.5%] bg-surface object-cover shadow-[0_6px_16px_rgb(0_0_0/0.45)] ${
-              foil ? "ring-1 ring-brass/60" : ""
-            }`}
-          />
-        ) : (
-          <div className="flex aspect-[488/680] w-full items-center justify-center rounded-[4.5%] bg-surface p-3 text-center font-display">
-            {row.name}
-          </div>
-        )}
-        {forTrade && (
-          <span className="absolute bottom-[8%] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-felt-deep/90 px-3 py-1 text-sm font-medium text-brass ring-1 ring-brass/70">
-            Para cambio
-          </span>
-        )}
+        <ViewerTrigger itemKey={row.id} label={label}>
+          <CardImage src={row.imageNormal} alt={label} name={row.name} foil={foil} />
+        </ViewerTrigger>
         {/* Pestaña de latón con la cantidad: el elemento distintivo del gabinete */}
         <span
-          className="absolute -right-1.5 top-[14%] rounded-l-md rounded-r-sm bg-brass px-2.5 py-1 font-display text-lg font-bold leading-none text-brass-ink shadow-[0_2px_6px_rgb(0_0_0/0.5)]"
+          className="tabular pointer-events-none absolute -right-1.5 top-[14%] rounded-l-md rounded-r-sm bg-brass px-2.5 py-1 font-display text-lg font-bold leading-none text-brass-ink shadow-[0_2px_6px_rgb(0_0_0/0.5)]"
           aria-label={`${qty} copias`}
         >
           ×{qty}
         </span>
       </div>
 
-      <div className="flex flex-col gap-0.5 px-0.5">
-        <h3 className="font-display text-base font-medium leading-tight">{row.printedName ?? row.name}</h3>
+      <div className="flex min-w-0 flex-col gap-1 px-0.5">
+        <h3 className="line-clamp-2 font-display text-[1.05rem] font-medium leading-tight">{label}</h3>
         {row.printedName && row.printedName !== row.name && (
-          <p className="text-sm leading-tight text-muted">{row.name}</p>
+          <p className="truncate text-sm leading-tight text-muted">{row.name}</p>
         )}
-        <p className="text-sm text-muted">
-          {row.setName} <span className="whitespace-nowrap">#{row.collectorNumber}</span>
+        <p className="flex items-center gap-1.5 text-sm text-muted">
+          <SetIcon code={row.setCode} className="size-3.5" />
+          <span className="truncate" title={row.setName}>
+            {row.setCode.toUpperCase()} · #{row.collectorNumber}
+          </span>
+          <span className="tabular ml-auto whitespace-nowrap" title={row.language !== "en" ? "Precio de referencia en inglés" : undefined}>
+            {formatUsd(row.unitPriceUsd)}
+            {row.language !== "en" && row.unitPriceUsd ? " (ref. inglés)" : ""}
+          </span>
         </p>
-        <p className="text-sm text-muted">
-          <span className={foil ? "text-brass" : undefined}>{FINISH_LABEL[row.finish]}</span>
-          {", "}
-          <abbr title={CONDITION_LABEL[row.condition]} className="no-underline">
-            {row.condition}
-          </abbr>
+        <div className="flex flex-wrap gap-1">
+          {foil && <Badge tone="brass">{FINISH_LABEL[row.finish]}</Badge>}
+          <Badge title={CONDITION_LABEL[row.condition]}>{row.condition}</Badge>
           {row.language !== "en" && (
-            <>
-              {", "}
-              <abbr title={LANGUAGE_LABEL[row.language] ?? row.language} className="no-underline">
-                {row.language.toUpperCase()}
-              </abbr>
-            </>
+            <Badge title={LANGUAGE_LABEL[row.language] ?? row.language}>{row.language.toUpperCase()}</Badge>
           )}
-          {", "}
-          {formatUsd(row.unitPriceUsd)}
-          {row.language !== "en" && row.unitPriceUsd ? " (ref. inglés)" : ""}
-        </p>
+          {forTrade && <Badge tone="brass">Para cambio</Badge>}
+        </div>
         {decks.length > 0 && (
           <p className="text-sm text-muted">
             En{" "}
@@ -128,82 +113,56 @@ export function CardTile({ row, decks = [] }: Props) {
               </span>
             ))}
             {"; "}
-            <span className={qty - inDecks > 0 ? undefined : "text-brass"}>
-              {qty - inDecks === 1 ? "1 libre" : `${Math.max(0, qty - inDecks)} libres`}
-            </span>
+            <span className={free > 0 ? undefined : "text-brass"}>{free === 1 ? "1 libre" : `${free} libres`}</span>
           </p>
         )}
       </div>
 
-      <button
-        type="button"
-        aria-pressed={forTrade}
-        onClick={toggleTrade}
-        className={`mx-0.5 flex min-h-11 items-center gap-2 rounded-md px-2 text-left text-sm ${
-          forTrade ? "text-brass" : "text-muted hover:text-ink"
-        }`}
-      >
-        <span
-          aria-hidden="true"
-          className={`flex size-5 shrink-0 items-center justify-center rounded border ${
-            forTrade ? "border-brass bg-brass text-brass-ink" : "border-line"
-          }`}
-        >
-          {forTrade ? "✓" : ""}
-        </span>
-        La cambio / la vendo
-      </button>
       {error && (
         <p role="alert" className="px-0.5 text-sm text-danger">
           {error}
         </p>
       )}
-      <div className="flex items-center gap-1 px-0.5">
+      <div className="mt-auto flex items-center gap-1 border-t border-line/50 pt-2">
         {confirming ? (
           <>
-            <span className="text-sm">
+            <span className="flex-1 text-sm leading-tight">
               {inDecks > 0 ? "¿Quitar todas? También salen de sus mazos." : "¿Quitar todas?"}
             </span>
-            <button
-              type="button"
-              onClick={remove}
-              className="min-h-11 rounded-md px-2 text-danger hover:bg-danger/10"
-            >
+            <button type="button" onClick={remove} className="min-h-11 rounded-md px-2 text-sm text-danger hover:bg-danger/10">
               Sí, quitar
             </button>
             <button
               type="button"
               onClick={() => setConfirming(false)}
-              className="min-h-11 rounded-md px-2 text-muted hover:bg-raised"
+              className="min-h-11 rounded-md px-2 text-sm text-muted hover:bg-raised"
             >
               No
             </button>
           </>
         ) : (
           <>
+            <IconButton label={`Quitar una copia de ${row.name}`} onClick={() => change(-1)} className="border border-line">
+              <span aria-hidden="true" className="text-xl leading-none">−</span>
+            </IconButton>
+            <IconButton label={`Agregar una copia de ${row.name}`} onClick={() => change(1)} className="border border-line">
+              <IconPlus className="size-4" />
+            </IconButton>
             <button
               type="button"
-              onClick={() => change(-1)}
-              aria-label={`Quitar una copia de ${row.name}`}
-              className="size-11 rounded-md border border-line text-xl hover:bg-raised"
+              aria-pressed={forTrade}
+              aria-label="La cambio / la vendo"
+              title="La cambio / la vendo"
+              onClick={toggleTrade}
+              className={`ml-auto inline-flex size-11 items-center justify-center rounded-md transition-colors ${
+                forTrade ? "bg-brass/15 text-brass-strong ring-1 ring-brass/50" : "text-muted hover:bg-raised hover:text-ink"
+              }`}
             >
-              −
+              <IconSwap />
             </button>
-            <button
-              type="button"
-              onClick={() => change(1)}
-              aria-label={`Agregar una copia de ${row.name}`}
-              className="size-11 rounded-md border border-line text-xl hover:bg-raised"
-            >
-              +
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirming(true)}
-              className="ml-auto min-h-11 rounded-md px-2 text-sm text-muted hover:bg-raised hover:text-danger"
-            >
-              Quitar
-            </button>
+            <IconButton label={`Quitar ${row.name} de la colección`} onClick={() => setConfirming(true)} className="hover:text-danger">
+              <IconTrash />
+            </IconButton>
           </>
         )}
       </div>

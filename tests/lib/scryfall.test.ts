@@ -12,6 +12,7 @@ import {
   getSetMainCards,
   mapScryfallCard,
   ScryfallError,
+  searchNames,
   searchPrints,
 } from "@/lib/scryfall";
 
@@ -70,6 +71,24 @@ describe("requests a Scryfall", () => {
     await expect(searchPrints("bolt")).rejects.toBeInstanceOf(ScryfallError);
   });
 
+  it("reintenta si Scryfall responde 429 o 5xx de forma pasajera", async () => {
+    const ok = () => new Response(JSON.stringify({ object: "list", data: [normal], has_more: false }), { status: 200 });
+    const fn = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 429 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 503 }))
+      .mockImplementation(async () => ok());
+    vi.stubGlobal("fetch", fn);
+    expect(await searchPrints("Hog-Monkey")).toHaveLength(1);
+    expect(fn).toHaveBeenCalledTimes(3);
+  });
+
+  it("no reintenta errores que no son pasajeros (400)", async () => {
+    const fn = mockFetch(400, { object: "error" });
+    await expect(searchPrints("bolt")).rejects.toMatchObject({ status: 400 });
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
   it("envía User-Agent y Accept y busca impresiones por nombre exacto", async () => {
     const fn = mockFetch(200, { object: "list", data: [normal], has_more: false });
     const prints = await searchPrints("Lightning Bolt");
@@ -91,6 +110,53 @@ describe("requests a Scryfall", () => {
   it("autocomplete devuelve los nombres", async () => {
     mockFetch(200, { object: "catalog", data: ["Lightning Bolt", "Lightning Helix"] });
     expect(await autocomplete("light")).toEqual(["Lightning Bolt", "Lightning Helix"]);
+  });
+
+  describe("searchNames (inglés y español)", () => {
+    function route(es: { status: number; body: unknown }, en: string[]) {
+      const fn = vi.fn(async (url: string) => {
+        if (url.includes("/cards/autocomplete")) return new Response(JSON.stringify({ data: en }), { status: 200 });
+        return new Response(JSON.stringify(es.body), { status: es.status });
+      });
+      vi.stubGlobal("fetch", fn);
+      return fn;
+    }
+    const es = (name: string, printed: string) => ({ ...normal, name, printed_name: printed, lang: "es" });
+
+    it("encuentra por el nombre en español y lo pone primero si empieza igual", async () => {
+      const fn = route(
+        { status: 200, body: { data: [es("Lightning Greaves", "Grebas relámpago"), es("Lightning Bolt", "Relámpago")] } },
+        ["Quagmire Lamprey"],
+      );
+      const r = await searchNames("relamp");
+      expect(r[0]).toEqual({ name: "Lightning Bolt", printedName: "Relámpago", lang: "es" });
+      expect(r.map((m) => m.name)).toEqual(["Lightning Bolt", "Lightning Greaves", "Quagmire Lamprey"]);
+      const esUrl = decodeURIComponent(String(fn.mock.calls.find(([u]) => !String(u).includes("autocomplete"))![0]));
+      expect(esUrl).toContain("lang:es relamp");
+      expect(esUrl).toContain("include_multilingual=true");
+    });
+
+    it("si lo escrito coincide con el nombre en inglés, muestra el inglés", async () => {
+      route({ status: 200, body: { data: [es("Llanowar Elves", "Elfos de Llanowar")] } }, ["Llanowar Elves"]);
+      expect(await searchNames("llanowar")).toEqual([{ name: "Llanowar Elves" }]);
+    });
+
+    it("sin resultados en español (404) devuelve los de inglés", async () => {
+      route({ status: 404, body: notFound }, ["Lightning Bolt"]);
+      expect(await searchNames("light")).toEqual([{ name: "Lightning Bolt" }]);
+    });
+
+    it("si la búsqueda en español falla, no rompe la de inglés", async () => {
+      route({ status: 500, body: {} }, ["Counterspell"]);
+      expect(await searchNames("counter")).toEqual([{ name: "Counterspell" }]);
+    });
+
+    it("quita la sintaxis de búsqueda que escriba la persona", async () => {
+      const fn = route({ status: 404, body: notFound }, []);
+      await searchNames('ka"ta:ra (x)');
+      const esUrl = decodeURIComponent(String(fn.mock.calls.find(([u]) => !String(u).includes("autocomplete"))![0]));
+      expect(esUrl).toContain("lang:es ka ta ra x");
+    });
   });
 
   it("getCard mapea la carta por id", async () => {

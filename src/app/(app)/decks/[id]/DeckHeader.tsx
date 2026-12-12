@@ -26,7 +26,7 @@ export function DeckHeader({ id, name, formatLabel }: { id: string; name: string
           <Button type="submit" disabled={pending}>
             {pending ? "Guardando…" : "Guardar nombre"}
           </Button>
-          <Button type="button" variant="quiet" onClick={() => setEditing(false)}>
+          <Button type="button" variant="quiet" size="sm" className="bg-felt-night/60 backdrop-blur-sm" onClick={() => setEditing(false)}>
             Cancelar
           </Button>
           {state?.error && (
@@ -37,33 +37,35 @@ export function DeckHeader({ id, name, formatLabel }: { id: string; name: string
         </form>
       ) : (
         <div className="flex flex-col gap-1">
-          <h1 className="font-display text-3xl font-medium">{name}</h1>
-          <p className="text-muted">{formatLabel}</p>
+          <h1 className="font-display text-4xl font-medium leading-tight drop-shadow sm:text-5xl">{name}</h1>
+          <p className="text-ink/75">{formatLabel}</p>
         </div>
       )}
       {!editing && (
         <div className="flex flex-wrap items-center gap-2">
           {confirming ? (
             <>
-              <span className="text-sm">¿Borrar el mazo? Las cartas siguen en tu colección.</span>
+              <span className="rounded-md bg-felt-night/70 px-2 py-1 text-sm backdrop-blur-sm">¿Borrar el mazo? Las cartas siguen en tu colección.</span>
               <Button
                 type="button"
                 variant="danger"
+                size="sm"
+                className="bg-felt-night/60 backdrop-blur-sm"
                 disabled={deleting}
                 onClick={() => startDelete(() => deleteDeckAction(id))}
               >
                 {deleting ? "Borrando…" : "Sí, borrar"}
               </Button>
-              <Button type="button" variant="quiet" onClick={() => setConfirming(false)}>
+              <Button type="button" variant="quiet" size="sm" className="bg-felt-night/60 backdrop-blur-sm" onClick={() => setConfirming(false)}>
                 No
               </Button>
             </>
           ) : (
             <>
-              <Button type="button" variant="quiet" onClick={() => setEditing(true)}>
+              <Button type="button" variant="quiet" size="sm" className="bg-felt-night/60 backdrop-blur-sm" onClick={() => setEditing(true)}>
                 Cambiar nombre
               </Button>
-              <Button type="button" variant="quiet" onClick={() => setConfirming(true)}>
+              <Button type="button" variant="quiet" size="sm" className="bg-felt-night/60 backdrop-blur-sm" onClick={() => setConfirming(true)}>
                 Borrar mazo
               </Button>
             </>

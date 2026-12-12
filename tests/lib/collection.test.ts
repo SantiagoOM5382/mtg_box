@@ -61,7 +61,9 @@ describe("colección", () => {
     await addToCollection(a, bolt, { ...nm, quantity: 2 });
     const r = await addToCollection(a, bolt, { ...nm, quantity: 3 });
     expect(r.quantity).toBe(5);
-    expect(await db.select().from(collectionEntries)).toHaveLength(1);
+    const rows = await db.select().from(collectionEntries);
+    expect(rows).toHaveLength(1);
+    expect(r.id).toBe(rows[0].id);
 
     await addToCollection(a, bolt, { finish: "foil", condition: "NM", quantity: 1 });
     expect(await db.select().from(collectionEntries)).toHaveLength(2);

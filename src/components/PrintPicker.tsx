@@ -1,11 +1,12 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { addCardAction, type AddResult } from "@/app/(app)/add/actions";
 import { CONDITIONS, LANGUAGES, type Condition, type Finish, type Language } from "@/db/schema";
 import { CONDITION_LABEL, FINISH_LABEL, formatUsd, LANGUAGE_LABEL } from "@/lib/format";
 import type { CardData } from "@/lib/scryfall";
+import { CardImage } from "./CardImage";
+import { SetIcon } from "./SetIcon";
 import { Button, Field, inputClass } from "./ui";
 
 /** Muestra las ediciones de una carta y agrega la elegida a la colección. */
@@ -47,14 +48,32 @@ export function PrintPicker({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_20rem] lg:items-start">
-      <section aria-label="Ediciones" className="lg:order-1">
-        <h2 className="mb-3 text-muted">
+    <div className="grid gap-8 lg:grid-cols-[minmax(17rem,22rem)_1fr] lg:items-start">
+      <div className="lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:rounded-xl">
+        {selected ? (
+          <AddForm
+            key={selected.scryfallId}
+            card={selected}
+            onAdded={onAdded}
+            language={language}
+            onLanguageChange={onLanguageChange}
+          />
+        ) : (
+          <div className="hidden flex-col items-center gap-4 lg:flex">
+            <span className="flex aspect-[63/88] w-full items-center justify-center rounded-[4.75%/3.4%] border-2 border-dashed border-line px-8 text-center text-muted">
+              Toca en la lista la edición que tienes
+            </span>
+          </div>
+        )}
+      </div>
+
+      <section aria-label="Ediciones">
+        <h2 className="mb-4 text-muted">
           {prints.length === 1 ? "1 edición" : `${prints.length} ediciones`} de{" "}
-          <span className="font-display text-ink">{name}</span>. Toca la que tienes y luego elige si es
+          <span className="font-display text-lg text-ink">{name}</span>. Toca la que tienes y luego elige si es
           normal o foil, su estado y cuántas copias.
         </h2>
-        <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 xl:grid-cols-6">
+        <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
           {prints.map((p) => {
             const on = selected?.scryfallId === p.scryfallId;
             return (
@@ -63,30 +82,27 @@ export function PrintPicker({
                   type="button"
                   aria-pressed={on}
                   onClick={() => setSelected(p)}
-                  className={`flex w-full flex-col gap-1 rounded-md p-1 text-left ${
+                  className={`group flex w-full flex-col gap-2 rounded-lg p-1.5 text-left transition-colors ${
                     on ? "bg-raised ring-2 ring-brass" : "hover:bg-surface"
                   }`}
                 >
-                  {p.imageSmall ? (
-                    <Image
-                      src={p.imageSmall}
-                      alt=""
-                      width={146}
-                      height={204}
-                      className="aspect-[146/204] w-full rounded-[4.5%] object-cover"
-                    />
-                  ) : (
-                    <span className="flex aspect-[146/204] w-full items-center justify-center rounded bg-surface text-xs">
-                      Sin imagen
+                  <CardImage
+                    src={p.imageSmall}
+                    alt=""
+                    name={p.name}
+                    sizes="(min-width: 1536px) 140px, (min-width: 1024px) 12vw, 30vw"
+                    className={on ? "" : "transition-transform duration-200 group-hover:-translate-y-0.5"}
+                  />
+                  <span className="flex min-w-0 flex-col gap-0.5 text-sm leading-tight">
+                    <span className="flex items-center gap-1.5">
+                      <SetIcon code={p.setCode} className="size-4 text-muted" />
+                      <span className="truncate">{p.setName}</span>
                     </span>
-                  )}
-                  <span className="text-sm leading-tight">
-                    {p.setName}
-                    <span className="block text-muted">
+                    <span className="tabular text-muted">
                       {p.setCode.toUpperCase()} #{p.collectorNumber}
                       {p.releasedAt ? `, ${p.releasedAt.slice(0, 4)}` : ""}
                     </span>
-                    <span className={`block ${p.finishes.some((f) => f !== "nonfoil") ? "text-brass" : "text-muted"}`}>
+                    <span className={p.finishes.some((f) => f !== "nonfoil") ? "text-brass" : "text-muted"}>
                       {finishSummary(p.finishes)}
                     </span>
                   </span>
@@ -96,14 +112,6 @@ export function PrintPicker({
           })}
         </ul>
       </section>
-
-      {selected && <AddForm
-          key={selected.scryfallId}
-          card={selected}
-          onAdded={onAdded}
-          language={language}
-          onLanguageChange={onLanguageChange}
-        />}
     </div>
   );
 }
@@ -157,22 +165,28 @@ function AddForm({
       ref={formRef}
       onSubmit={submit}
       aria-label="Agregar a la colección"
-      className="order-first flex scroll-mt-4 flex-col gap-4 self-start rounded-lg border border-brass/40 bg-surface p-4 lg:order-2 lg:sticky lg:top-4"
+      className="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-line bg-surface/80 p-4 shadow-card"
     >
-      <div className="flex gap-3">
-        {card.imageSmall && (
-          <Image src={card.imageSmall} alt="" width={73} height={102} className="h-auto w-[73px] rounded" />
-        )}
-        <div>
-          <p className="font-display text-lg leading-tight">{card.name}</p>
-          <p className="text-sm text-muted">
-            {card.setName} #{card.collectorNumber}
-          </p>
-          <p className="text-sm text-muted">
-            Precio: {formatUsd(price)}
-            {language !== "en" && price ? " (ref. inglés)" : ""}
-          </p>
-        </div>
+      <div className="group mx-auto w-3/5 max-w-60">
+        <CardImage
+          src={card.imageNormal ?? card.imageSmall}
+          alt={`${card.name}, ${card.setName}`}
+          name={card.name}
+          foil={finish !== "nonfoil"}
+          sizes="(min-width: 1024px) 240px, 60vw"
+          priority
+        />
+      </div>
+      <div>
+        <p className="font-display text-2xl leading-tight">{card.name}</p>
+        <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
+          <SetIcon code={card.setCode} className="size-4" />
+          {card.setName} #{card.collectorNumber}
+        </p>
+        <p className="mt-1 text-sm text-muted">
+          Precio: <span className="tabular text-ink">{formatUsd(price)}</span>
+          {language !== "en" && price ? " (ref. inglés)" : ""}
+        </p>
       </div>
 
       <fieldset className="flex flex-col gap-1.5">
@@ -181,8 +195,8 @@ function AddForm({
           {card.finishes.map((f) => (
             <label
               key={f}
-              className={`flex min-h-11 cursor-pointer items-center rounded-md border px-3 ${
-                finish === f ? "border-brass bg-raised" : "border-line"
+              className={`flex min-h-11 cursor-pointer items-center rounded-md border px-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brass ${
+                finish === f ? "border-brass bg-raised text-ink" : "border-line text-muted hover:text-ink"
               }`}
             >
               <input
@@ -242,7 +256,7 @@ function AddForm({
             type="button"
             aria-label="Una copia menos"
             onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-            className="size-11 shrink-0 rounded-md border border-line text-xl hover:bg-raised"
+            className="flex size-11 shrink-0 items-center justify-center rounded-md border border-line text-xl hover:bg-raised"
           >
             −
           </button>
@@ -260,7 +274,7 @@ function AddForm({
             type="button"
             aria-label="Una copia más"
             onClick={() => setQuantity((q) => Math.min(999, q + 1))}
-            className="size-11 shrink-0 rounded-md border border-line text-xl hover:bg-raised"
+            className="flex size-11 shrink-0 items-center justify-center rounded-md border border-line text-xl hover:bg-raised"
           >
             +
           </button>

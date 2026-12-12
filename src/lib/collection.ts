@@ -24,7 +24,7 @@ export async function addToCollection(
   userId: string,
   card: CardData,
   opts: AddOptions,
-): Promise<{ quantity: number }> {
+): Promise<{ id: string; quantity: number }> {
   if (!Number.isInteger(opts.quantity) || opts.quantity < 1) {
     throw new Error("La cantidad debe ser un entero mayor que 0");
   }
@@ -58,7 +58,7 @@ export async function addToCollection(
         updatedAt: new Date(),
       },
     })
-    .returning({ quantity: collectionEntries.quantity });
+    .returning({ id: collectionEntries.id, quantity: collectionEntries.quantity });
   return row;
 }
 
@@ -221,11 +221,12 @@ export async function ownedBySet(userId: string, setCode: string): Promise<Map<s
 /** Expansiones en las que tengo cartas: cuántas distintas y cuántas copias en total. */
 export async function setsSummary(
   userId: string,
-): Promise<{ code: string; name: string; distinct: number; total: number }[]> {
+): Promise<{ code: string; name: string; distinct: number; total: number; released: string | null }[]> {
   const rows = await db
     .select({
       code: cards.setCode,
       name: cards.setName,
+      released: sql<string | null>`min(${cards.releasedAt})`,
       distinct: sql<string>`count(distinct ${cardKeySql})`,
       total: sql<string>`sum(${collectionEntries.quantity})`,
     })

@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Las pruebas E2E construyen en otra carpeta para no borrar la del servidor de desarrollo.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Toda la app es por usuario (sesión + BD): no hay contenido estático que ganar con Cache Components.
   cacheComponents: false,
   turbopack: {

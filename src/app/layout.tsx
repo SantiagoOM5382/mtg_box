@@ -6,6 +6,7 @@ const alegreya = Alegreya({
   variable: "--font-alegreya",
   subsets: ["latin"],
   weight: ["500", "700"],
+  style: ["normal", "italic"],
 });
 
 const alegreyaSans = Alegreya_Sans({

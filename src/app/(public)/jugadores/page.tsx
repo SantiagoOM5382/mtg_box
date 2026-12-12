@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Avatar } from "@/components/Avatar";
-import { inputClass } from "@/components/ui";
-import { FORMAT_LABEL } from "@/lib/deck-rules";
+import { IconSearch } from "@/components/icons";
+import { PlayerCard } from "@/components/PlayerCard";
+import { buttonClass, inputClass } from "@/components/ui";
 import { listPlayers } from "@/lib/public";
 
 export const metadata = {
@@ -22,16 +22,26 @@ export default async function PlayersPage({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="font-display text-3xl font-medium">Jugadores</h1>
+        <h1 className="font-display text-4xl font-medium">Jugadores</h1>
         <p className="text-muted">Gabinetes que sus dueños hicieron públicos. Mira qué juegan y qué cambian.</p>
       </div>
 
-      <form action="/jugadores" className="flex max-w-md gap-2" role="search">
+      <form action="/jugadores" className="flex max-w-lg gap-2" role="search">
         <label htmlFor="q" className="sr-only">
           Buscar por nombre o apodo
         </label>
-        <input id="q" name="q" type="search" defaultValue={q} placeholder="Buscar por nombre o apodo" className={inputClass} />
-        <button type="submit" className="min-h-11 rounded-md border border-line px-4 hover:bg-raised">
+        <span className="relative flex-1">
+          <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" />
+          <input
+            id="q"
+            name="q"
+            type="search"
+            defaultValue={q}
+            placeholder="Buscar por nombre o apodo"
+            className={`${inputClass} pl-11`}
+          />
+        </span>
+        <button type="submit" className={buttonClass("quiet")}>
           Buscar
         </button>
       </form>
@@ -51,23 +61,10 @@ export default async function PlayersPage({
           )}
         </p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul aria-label="Jugadores" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {players.map((pl) => (
             <li key={pl.handle}>
-              <Link
-                href={`/u/${pl.handle}`}
-                className="flex items-center gap-4 rounded-lg border border-line bg-surface/60 p-3 hover:border-brass/60 hover:bg-surface"
-              >
-                <Avatar url={pl.avatarUrl} name={pl.name} size="lg" />
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="truncate font-display text-lg leading-tight">{pl.name}</span>
-                  <span className="truncate text-sm text-muted">@{pl.handle}</span>
-                  <span className="text-sm text-muted">
-                    {pl.formats.length ? `${pl.formats.map((f) => FORMAT_LABEL[f]).join(" y ")}, ` : ""}
-                    {pl.cards === 1 ? "1 carta" : `${pl.cards.toLocaleString("es-CO")} cartas`}
-                  </span>
-                </span>
-              </Link>
+              <PlayerCard player={pl} />
             </li>
           ))}
         </ul>
@@ -76,7 +73,7 @@ export default async function PlayersPage({
       {hasMore && (
         <Link
           href={`/jugadores?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page + 1) })}`}
-          className="self-center rounded-md border border-line px-5 py-2.5 hover:bg-raised"
+          className={`${buttonClass("quiet")} self-center`}
         >
           Ver más
         </Link>

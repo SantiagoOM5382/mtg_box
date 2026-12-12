@@ -12,7 +12,7 @@ export default async function SetsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="font-display text-3xl font-medium">Expansiones</h1>
+        <h1 className="font-display text-4xl font-medium">Expansiones</h1>
         <p className="text-muted">Elige una para ver qué cartas tienes y cuáles te faltan.</p>
       </div>
 
@@ -25,23 +25,32 @@ export default async function SetsPage() {
           y aquí verás sus expansiones.
         </p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {sets.map((s) => (
-            <li key={s.code}>
-              <Link
-                href={`/sets/${s.code}`}
-                className="flex min-h-16 items-center gap-4 rounded-lg border border-line bg-surface/60 px-4 py-3 hover:border-brass/60 hover:bg-surface"
-              >
-                <SetIcon code={s.code} className="size-8 text-brass" />
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate font-display text-lg leading-tight">{s.name}</span>
-                  <span className="text-sm text-muted">
-                    {s.code.toUpperCase()}, {s.distinct === 1 ? "1 carta distinta" : `${s.distinct} cartas distintas`}
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {[...sets]
+            .sort((a, b) => b.distinct - a.distinct || a.name.localeCompare(b.name))
+            .map((s) => (
+              <li key={s.code}>
+                <Link
+                  href={`/sets/${s.code}`}
+                  className="group flex min-h-20 items-center gap-4 rounded-xl border border-line bg-surface/60 px-4 py-3 transition-colors hover:border-brass/60 hover:bg-surface"
+                >
+                  <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-felt-deep ring-1 ring-line transition-colors group-hover:ring-brass/50">
+                    <SetIcon code={s.code} className="size-9 text-brass" />
                   </span>
-                </span>
-              </Link>
-            </li>
-          ))}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-display text-lg leading-tight">{s.name}</span>
+                    <span className="text-sm text-muted">
+                      {s.code.toUpperCase()}
+                      {s.released ? `, ${s.released.slice(0, 4)}` : ""}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end leading-tight">
+                    <span className="tabular font-display text-2xl text-ink">{s.distinct}</span>
+                    <span className="text-xs text-muted">{s.distinct === 1 ? "carta distinta" : "cartas distintas"}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
         </ul>
       )}
     </div>

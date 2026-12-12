@@ -16,7 +16,16 @@ const addSchema = z.object({
 });
 
 export type AddResult =
-  | { ok: true; quantity: number; added: number; name: string; setCode: string; language: string }
+  | {
+      ok: true;
+      entryId: string;
+      quantity: number;
+      added: number;
+      name: string;
+      setCode: string;
+      language: string;
+      image: string | null;
+    }
   | { ok: false; error: string };
 
 export async function addCardAction(input: z.input<typeof addSchema>): Promise<AddResult> {
@@ -40,11 +49,13 @@ export async function addCardAction(input: z.input<typeof addSchema>): Promise<A
     revalidatePath("/collection");
     return {
       ok: true,
+      entryId: r.id,
       quantity: r.quantity,
       added: quantity,
       name: local?.printedName ?? card.name,
       setCode: card.setCode,
       language,
+      image: local?.imageSmall ?? card.imageSmall,
     };
   } catch (e) {
     if (e instanceof ScryfallError) return { ok: false, error: "Scryfall no responde, intenta de nuevo." };

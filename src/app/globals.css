@@ -1,9 +1,11 @@
 @import "tailwindcss";
 
-/* Tapete de juego: fieltro verde petróleo, latón para lo que importa (cantidades, acción principal). */
+/* Tapete de juego: fieltro verde petróleo, latón para lo que importa (cantidades, acción principal).
+   Las cartas ponen el color; la interfaz se queda callada para que el arte mande. */
 @theme {
   --color-felt: #0f2a2e;
   --color-felt-deep: #0a1f22;
+  --color-felt-night: #061416;
   --color-surface: #17393d;
   --color-raised: #1e474c;
   --color-line: #2e5a5e;
@@ -14,6 +16,8 @@
   --color-brass-ink: #1a1405;
   --color-danger: #f08a7e;
   --color-ok: #8fd6a8;
+  /* Velo sobre el arte desenfocado de fondo */
+  --color-veil: rgb(8 26 29 / 0.58);
 
   /* Colores de maná (pips de filtro) */
   --color-mana-w: #f6e7b8;
@@ -25,10 +29,29 @@
 
   --font-display: var(--font-alegreya), Georgia, serif;
   --font-sans: var(--font-alegreya-sans), system-ui, sans-serif;
+
+  /* Escala tipográfica: 12 / 14 / 16 / 18 / 22 / 28 / 36 / 48 */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --text-4xl: 3rem;
+
+  /* La carta como objeto sobre el tapete: sombra de contacto + sombra ambiente, cálidas */
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.55), 0 10px 24px -6px rgb(0 0 0 / 0.6);
+  --shadow-card-lift: 0 2px 4px rgb(0 0 0 / 0.5), 0 22px 40px -10px rgb(0 0 0 / 0.75);
+  --shadow-float: 0 12px 32px -8px rgb(0 0 0 / 0.7);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html {
   color-scheme: dark;
+  scrollbar-color: var(--color-line) var(--color-felt-deep);
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -40,11 +63,90 @@ body {
   font-family: var(--font-sans);
   font-size: 1.0625rem;
   line-height: 1.5;
+  caret-color: var(--color-brass-strong);
+}
+
+::selection {
+  background: rgb(212 174 90 / 0.35);
+  color: var(--color-ink);
 }
 
 :focus-visible {
   outline: 2px solid var(--color-brass-strong);
   outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+a {
+  text-underline-offset: 0.2em;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Luz de lámpara de latón sobre el tapete, para cabeceras y la portada */
+@utility bg-lamp {
+  background-image:
+    radial-gradient(60% 55% at 50% 0%, rgb(212 174 90 / 0.14), transparent 70%),
+    radial-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    3px 3px;
+}
+
+/* Brillo de foil: un barrido irisado que se mueve al pasar el mouse */
+@utility foil-sheen {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgb(255 120 200 / 0.22) 36%,
+    rgb(120 220 255 / 0.24) 46%,
+    rgb(255 240 140 / 0.22) 56%,
+    transparent 72%
+  );
+  background-size: 250% 250%;
+  background-position: 100% 100%;
+  mix-blend-mode: color-dodge;
+  opacity: 0.55;
+  transition:
+    background-position 1.2s var(--ease-out-expo),
+    opacity 0.4s;
+}
+
+.group:hover .foil-sheen,
+.foil-sheen[data-active="true"] {
+  background-position: 0% 0%;
+  opacity: 0.9;
+}
+
+/* Animaciones de la ficha (View Transitions de React) */
+::view-transition-group(*) {
+  animation-duration: 340ms;
+  animation-timing-function: var(--ease-out-expo);
+}
+
+@keyframes fan-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) rotate(0deg);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -54,4 +156,14 @@ body {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* Con la ficha abierta, la página de atrás no se desplaza */
+html:has(dialog[open]) {
+  overflow: hidden;
 }

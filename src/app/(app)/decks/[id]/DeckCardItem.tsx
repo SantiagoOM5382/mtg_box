@@ -1,7 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { useOptimistic, useState, useTransition } from "react";
+import { CardImage } from "@/components/CardImage";
+import { ViewerTrigger } from "@/components/viewer/ViewerTrigger";
 import type { DeckZone } from "@/db/schema";
 import { ZONE_LABEL } from "@/lib/deck-rules";
 import { FINISH_LABEL } from "@/lib/format";
@@ -9,6 +10,7 @@ import { changeDeckCardAction, moveDeckCardAction, type DeckActionResult } from 
 
 export type DeckItem = {
   entryId: string;
+  scryfallId: string;
   zone: DeckZone;
   quantity: number;
   name: string;
@@ -25,6 +27,7 @@ export function DeckCardItem({ deckId, card, zones }: { deckId: string; card: De
   const [pending, startTransition] = useTransition();
   const [qty, setQty] = useOptimistic(card.quantity);
   const [error, setError] = useState<string | null>(null);
+  const [peek, setPeek] = useState(false);
 
   function run(optimistic: number, action: () => Promise<DeckActionResult>) {
     setError(null);
@@ -43,19 +46,36 @@ export function DeckCardItem({ deckId, card, zones }: { deckId: string; card: De
   if (qty === 0) return null;
 
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5" aria-busy={pending || undefined}>
-      {card.imageSmall ? (
-        <a href={card.imageNormal ?? card.imageSmall} target="_blank" rel="noreferrer" className="shrink-0" title="Ver carta">
-          <Image
+    <li className="relative flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5" aria-busy={pending || undefined}>
+      <span
+        className="w-10 shrink-0"
+        onPointerEnter={(e) => e.pointerType === "mouse" && setPeek(true)}
+        onPointerLeave={() => setPeek(false)}
+      >
+        <ViewerTrigger itemKey={`${card.entryId}-${card.zone}`} label={label}>
+          <CardImage
             src={card.imageSmall}
             alt={label}
-            width={146}
-            height={204}
-            className="aspect-[488/680] w-10 rounded-[4.5%] object-cover"
+            name={label}
+            foil={card.finish !== "nonfoil"}
+            sizes="40px"
+            className="shadow-none"
           />
-        </a>
-      ) : (
-        <span aria-hidden="true" className="aspect-[488/680] w-10 shrink-0 rounded-[4.5%] bg-surface" />
+        </ViewerTrigger>
+      </span>
+      {/* Vista flotante: solo con mouse y mientras el puntero está sobre la miniatura (no se descarga antes). */}
+      {peek && card.imageNormal && (
+        <span aria-hidden="true" className="pointer-events-none absolute left-14 top-1/2 z-30 w-56 -translate-y-1/2">
+          <CardImage
+            src={card.imageNormal}
+            alt=""
+            name={label}
+            foil={card.finish !== "nonfoil"}
+            sizes="224px"
+            priority
+            className="shadow-float"
+          />
+        </span>
       )}
       <span className="font-display text-lg font-bold text-brass tabular-nums" aria-label={`${qty} copias`}>
         {qty}
@@ -73,7 +93,7 @@ export function DeckCardItem({ deckId, card, zones }: { deckId: string; card: De
           type="button"
           onClick={() => run(qty - 1, () => changeDeckCardAction(deckId, card.entryId, card.zone, -1))}
           aria-label={`Quitar una copia de ${label} del mazo`}
-          className="size-11 rounded-md border border-line text-xl hover:bg-raised"
+          className="size-11 rounded-md text-xl text-muted hover:bg-raised hover:text-ink"
         >
           −
         </button>
@@ -81,7 +101,7 @@ export function DeckCardItem({ deckId, card, zones }: { deckId: string; card: De
           type="button"
           onClick={() => run(qty + 1, () => changeDeckCardAction(deckId, card.entryId, card.zone, 1))}
           aria-label={`Poner otra copia de ${label} en el mazo`}
-          className="size-11 rounded-md border border-line text-xl hover:bg-raised"
+          className="size-11 rounded-md text-xl text-muted hover:bg-raised hover:text-ink"
         >
           +
         </button>

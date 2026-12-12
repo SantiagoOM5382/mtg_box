@@ -2,20 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Avatar } from "@/components/Avatar";
+import { IconPlus } from "@/components/icons";
 
 const LINKS = [
   { href: "/collection", label: "Mi colección" },
   { href: "/sets", label: "Expansiones" },
   { href: "/decks", label: "Mazos" },
-  { href: "/add", label: "Agregar cartas" },
-  { href: "/perfil", label: "Mi perfil" },
 ];
 
-export function NavLinks({ avatarUrl, name }: { avatarUrl: string | null; name: string }) {
+/** Navegación de escritorio; en el celular la reemplaza la barra inferior. */
+export function NavLinks() {
   const path = usePathname();
   return (
-    <nav aria-label="Principal" className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto">
+    <nav aria-label="Principal" className="hidden items-center gap-1 sm:flex">
       {LINKS.map((l) => {
         const active = path.startsWith(l.href);
         return (
@@ -23,15 +22,23 @@ export function NavLinks({ avatarUrl, name }: { avatarUrl: string | null; name: 
             key={l.href}
             href={l.href}
             aria-current={active ? "page" : undefined}
-            className={`flex min-h-11 items-center whitespace-nowrap rounded-md px-2.5 sm:px-3 ${
-              active ? "bg-raised text-ink" : "text-muted hover:text-ink"
+            className={`relative flex min-h-11 items-center whitespace-nowrap px-3 transition-colors ${
+              active ? "text-ink" : "text-muted hover:text-ink"
             }`}
           >
-            {l.href === "/perfil" && <Avatar url={avatarUrl} name={name} size="sm" className="mr-2" />}
             {l.label}
+            {active && <span aria-hidden="true" className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-brass" />}
           </Link>
         );
       })}
+      <Link
+        href="/add"
+        aria-current={path.startsWith("/add") ? "page" : undefined}
+        className="ml-2 flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-full border border-brass/50 px-4 text-sm font-medium text-brass-strong transition-colors hover:bg-brass hover:text-brass-ink aria-[current=page]:bg-brass aria-[current=page]:text-brass-ink"
+      >
+        <IconPlus className="size-4" strokeWidth={2.25} />
+        Agregar cartas
+      </Link>
     </nav>
   );
 }

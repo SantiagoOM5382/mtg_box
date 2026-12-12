@@ -1,3 +1,5 @@
+import { type CardDetail, mapCardDetail } from "./card-detail";
+
 const API = "https://api.scryfall.com";
 const HEADERS = { "User-Agent": "MTGCollection/0.1", Accept: "application/json" };
 const MAX_PAGES = 3;
@@ -93,19 +95,35 @@ export function mapScryfallCard(raw: unknown): CardData {
   };
 }
 
+/** Esperas antes de reintentar un 429/5xx: Scryfall a veces corta ráfagas de búsquedas. */
+const RETRY_DELAYS_MS = [300, 900];
+
+function isTransient(status: number) {
+  return status === 429 || status >= 500;
+}
+
 async function request<T>(url: string, revalidate?: number): Promise<T | null> {
   let res: Response;
-  try {
-    res = await fetch(url, {
-      headers: HEADERS,
-      signal: AbortSignal.timeout(8000),
-      ...(revalidate ? { next: { revalidate } } : {}),
-    });
-  } catch {
-    throw new ScryfallError(0, "No se pudo conectar con Scryfall");
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(url, {
+        headers: HEADERS,
+        signal: AbortSignal.timeout(8000),
+        ...(revalidate ? { next: { revalidate } } : {}),
+      });
+    } catch {
+      throw new ScryfallError(0, "No se pudo conectar con Scryfall");
+    }
+    if (!isTransient(res.status) || attempt >= RETRY_DELAYS_MS.length) break;
+    const retryAfter = Number(res.headers.get("Retry-After")) * 1000;
+    const wait = retryAfter > 0 ? Math.min(retryAfter, 2000) : RETRY_DELAYS_MS[attempt];
+    await new Promise((r) => setTimeout(r, wait));
   }
   if (res.status === 404) return null;
-  if (!res.ok) throw new ScryfallError(res.status);
+  if (!res.ok) {
+    console.error(`Scryfall respondió ${res.status} para ${url}`);
+    throw new ScryfallError(res.status);
+  }
   try {
     return (await res.json()) as T;
   } catch {
@@ -121,6 +139,48 @@ export async function autocomplete(q: string): Promise<string[]> {
     3600,
   );
   return body?.data ?? [];
+}
+
+export type NameMatch = { name: string; printedName?: string; lang?: string };
+
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/**
+ * Nombres de cartas para el buscador. El autocompletado de Scryfall solo conoce los nombres en inglés,
+ * así que en paralelo se buscan impresiones en español (`lang:es`, que compara el nombre impreso) y se
+ * devuelve el nombre en inglés junto al español. Las que empiezan como lo escrito van primero.
+ */
+export async function searchNames(q: string): Promise<NameMatch[]> {
+  const term = q.trim();
+  if (term.length < 2) return [];
+  // Solo palabras: comillas, dos puntos o paréntesis cambiarían la búsqueda (o darían error 400).
+  const words = term.replace(/[^\p{L}\p{N}'\s-]+/gu, " ").replace(/\s+/g, " ").trim();
+  const [en, es] = await Promise.all([
+    autocomplete(term),
+    words.length < 2
+      ? Promise.resolve(null)
+      : request<{ data: { name: string; printed_name?: string; lang: string }[] }>(
+          `${API}/cards/search?include_multilingual=true&unique=cards&order=edhrec&q=${encodeURIComponent(`lang:es ${words}`)}`,
+          3600,
+        ).catch(() => null),
+  ]);
+  const byName = new Map<string, NameMatch>();
+  for (const c of es?.data ?? []) {
+    if (!byName.has(c.name)) byName.set(c.name, { name: c.name, printedName: c.printed_name ?? c.name, lang: "es" });
+  }
+  for (const name of en) if (!byName.has(name)) byName.set(name, { name });
+  const t = fold(term);
+  const score = (label: string) => (fold(label).startsWith(t) ? 0 : fold(label).includes(t) ? 1 : 2);
+  // Si lo escrito coincide igual o mejor con el nombre en inglés, se muestra en inglés.
+  for (const [k, m] of byName) {
+    if (m.printedName && score(m.name) <= score(m.printedName)) byName.set(k, { name: m.name });
+  }
+  const rank = (m: NameMatch) => Math.min(score(m.name), m.printedName ? score(m.printedName) : 2);
+  return [...byName.values()]
+    .map((m, i) => ({ m, i, r: rank(m) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .slice(0, 20)
+    .map(({ m }) => m);
 }
 
 /** Todas las impresiones (en papel) de una carta, por nombre exacto. */
@@ -232,4 +292,21 @@ export async function getCardsByIds(ids: string[]): Promise<CardData[]> {
     if (i + 75 < ids.length) await new Promise((r) => setTimeout(r, 100)); // respeta el límite de Scryfall
   }
   return out;
+}
+
+/** Detalle de una carta para la ficha; con `lang` distinto de inglés suma la edición impresa en ese idioma. */
+export async function getCardDetail(scryfallId: string, lang?: string): Promise<CardDetail | null> {
+  const raw = await request<{ set: string; collector_number: string }>(
+    `${API}/cards/${encodeURIComponent(scryfallId)}`,
+    86400,
+  );
+  if (!raw) return null;
+  let localized: unknown = null;
+  if (lang && lang !== "en") {
+    localized = await request(
+      `${API}/cards/${encodeURIComponent(raw.set)}/${encodeURIComponent(raw.collector_number)}/${encodeURIComponent(lang)}`,
+      86400,
+    ).catch(() => null);
+  }
+  return mapCardDetail(raw, localized);
 }

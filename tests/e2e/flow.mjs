@@ -98,26 +98,50 @@ try {
 
   await addCard(page, "Lightning Bolt", 1);
   check(/Ahora tienes\s*3/.test(await page.getByText(/Agregaste/).textContent()), "misma edición suma 3");
+  await page.getByRole("link", { name: "Ver en mi colección" }).click();
+  await page.getByRole("dialog", { name: /Lightning Bolt/ }).waitFor();
+  check(page.url().includes("carta="), "el aviso abre la carta agregada en la colección");
+  await page.keyboard.press("Escape");
 
   await addCard(page, "Counterspell", 1);
 
   await page.goto(`${BASE}/collection`);
-  const tiles = page.locator("main ul > li");
+  const tiles = page.locator("main ul[aria-label='Cartas'] > li");
   check((await tiles.count()) === 2, "colección muestra 2 entradas");
   await page.getByText("×3").waitFor();
   check(true, "Lightning Bolt aparece con ×3");
   await settle(page);
   await page.screenshot({ path: `${SHOTS}/3-coleccion.png`, fullPage: true });
 
+  // Ficha de carta: se abre en grande, vive en la URL, ← → cambian de carta y Atrás la cierra
+  await page.getByRole("button", { name: "Ver Lightning Bolt en grande" }).click();
+  const ficha = page.getByRole("dialog", { name: /Lightning Bolt/ });
+  await ficha.waitFor();
+  check(page.url().includes("carta="), "la ficha abre con la carta en la URL");
+  await ficha.getByRole("img", { name: "maná rojo" }).first().waitFor();
+  const cmdChip = ficha.getByRole("listitem").filter({ hasText: "Commander" });
+  check((await cmdChip.textContent()).includes("Legal"), "la ficha muestra coste de maná y legalidad");
+  await settle(page);
+  await page.screenshot({ path: `${SHOTS}/3b-ficha.png` });
+  await page.keyboard.press("ArrowLeft");
+  await page.getByRole("dialog", { name: /Counterspell/ }).waitFor();
+  check(true, "← pasa a la carta anterior");
+  await page.goBack();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  check(!page.url().includes("carta="), "Atrás cierra la ficha");
+  await page.goto(`${BASE}/collection?carta=no-existe`);
+  await page.locator("main ul[aria-label='Cartas'] > li").first().waitFor();
+  check((await page.getByRole("dialog").count()) === 0, "una carta que no está en la URL no abre nada");
+
   // Filtro rojo
   await page.getByRole("button", { name: "Rojo" }).click();
   await page.waitForURL(/colors=R/);
-  await page.waitForFunction(() => document.querySelectorAll("main ul > li").length === 1);
+  await page.waitForFunction(() => document.querySelectorAll("main ul[aria-label='Cartas'] > li").length === 1);
   check((await tiles.first().textContent()).includes("Lightning Bolt"), "filtro R deja solo Lightning Bolt");
   await page.getByRole("button", { name: "Rojo" }).click();
   await page.getByRole("button", { name: "Azul" }).click();
   await page.waitForURL(/colors=U/);
-  await page.waitForFunction(() => document.querySelectorAll("main ul > li").length === 1);
+  await page.waitForFunction(() => document.querySelectorAll("main ul[aria-label='Cartas'] > li").length === 1);
   check((await tiles.first().textContent()).includes("Counterspell"), "filtro U deja solo Counterspell");
 
   // Escribir un nombre y enseguida tocar un color no pierde ninguno de los dos filtros
@@ -189,6 +213,11 @@ try {
   await mp.screenshot({ path: `${SHOTS}/4-movil-coleccion.png`, fullPage: true });
   const overflow = await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   check(!overflow, "sin scroll horizontal en móvil");
+  const tabs = mp.getByRole("navigation", { name: "Navegación principal" });
+  check(
+    (await tabs.isVisible()) && (await tabs.getByRole("link").count()) === 5,
+    "barra inferior en móvil con 5 destinos",
+  );
   await mp.goto(`${BASE}/add`);
   await mp.getByRole("combobox").fill("Llanowar");
   await mp.getByRole("option", { name: "Llanowar Elves", exact: true }).click();
@@ -197,6 +226,7 @@ try {
   await mp.screenshot({ path: `${SHOTS}/5-movil-agregar.png` });
 
   // Cerrar sesión y segundo usuario no ve nada del primero
+  await page.getByRole("button", { name: "Cuenta" }).click();
   await page.getByRole("button", { name: "Salir" }).click();
   await page.waitForURL("**/login");
   check(true, "salir lleva a /login");
@@ -205,6 +235,7 @@ try {
   check(true, "segundo usuario no ve las cartas del primero");
 
   // Login del primero con contraseña errada y luego correcta
+  await page.getByRole("button", { name: "Cuenta" }).click();
   await page.getByRole("button", { name: "Salir" }).click();
   await page.waitForURL("**/login");
   await page.getByLabel("Email").fill(emailA.toUpperCase());
@@ -233,8 +264,16 @@ try {
   await page.goto(`${BASE}/collection?q=${encodeURIComponent("relámp")}`);
   await page.getByRole("heading", { name: "Relámpago" }).waitFor();
   // Scryfall solo tiene una imagen de relleno en español para M11 #149: se debe usar la de inglés.
-  const esImg = await page.locator("main ul > li img").first().getAttribute("src");
+  const esImg = await page.locator("main ul[aria-label='Cartas'] > li img").first().getAttribute("src");
   check(!esImg.includes("13998516"), "sin imagen real en español, la ficha usa la de inglés");
+
+  // Buscar por el nombre en español
+  await page.goto(`${BASE}/add`);
+  await page.getByRole("combobox").fill("contrahechizo");
+  await page.getByRole("option", { name: "Contrahechizo (Counterspell)" }).click();
+  await page.getByRole("region", { name: "Ediciones" }).getByRole("button").first().click();
+  const esForm = page.getByRole("form", { name: "Agregar a la colección" });
+  check((await esForm.getByLabel("Idioma").inputValue()) === "es", "buscar en español encuentra la carta y elige idioma español");
 
   // Mazos: copias físicas, avisos de formato y exportar a Excel
   await page.goto(`${BASE}/decks`);
@@ -270,7 +309,7 @@ try {
   await page.screenshot({ path: `${SHOTS}/6-mazo-standard.png`, fullPage: true });
 
   await page.goto(`${BASE}/collection?q=Counterspell`);
-  const cTile = page.locator("main ul > li").filter({ hasText: "Counterspell" });
+  const cTile = page.locator("main ul[aria-label='Cartas'] > li").filter({ hasText: "Counterspell" });
   check((await cTile.textContent()).includes("Mazo 1 (1)"), "la ficha dice en qué mazo está");
   await cTile.getByRole("button", { name: "Quitar una copia de Counterspell" }).click();
   await cTile.getByRole("alert").filter({ hasText: "en mazos" }).waitFor();
@@ -312,6 +351,11 @@ try {
   await page.getByLabel("Zona de Relámpago").selectOption("main");
   await page.getByText("Elige una criatura legendaria de tu colección").waitFor();
   check(true, "mover la carta del comandante al principal");
+  await page.getByRole("button", { name: "Ver Relámpago en grande" }).click();
+  await page.getByRole("dialog", { name: /Relámpago/ }).waitFor();
+  check(true, "en el mazo, la carta abre su ficha");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
 
   const mobileDeck = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -328,7 +372,7 @@ try {
   await page.waitForURL("**/decks");
   await settle(page);
   await page.screenshot({ path: `${SHOTS}/9-mazos.png`, fullPage: true });
-  check((await page.locator("main ul > li").count()) === 1, "borrar el mazo deja solo Mazo 1");
+  check((await page.locator("main ul[aria-label='Mazos'] > li").count()) === 1, "borrar el mazo deja solo Mazo 1");
 
   // Perfil público: configurar, marcar para cambio, ver sin sesión y desactivar
   const handle = `a${stamp}`;
@@ -357,7 +401,7 @@ try {
   // Counterspell está en Mazo 1 (sin copias libres); Relámpago está libre.
   for (const q of ["Counterspell", "relámp"]) {
     await page.goto(`${BASE}/collection?q=${encodeURIComponent(q)}`);
-    const t = page.locator("main ul > li").first();
+    const t = page.locator("main ul[aria-label='Cartas'] > li").first();
     await t.getByRole("button", { name: "La cambio / la vendo" }).click();
     await t.getByRole("button", { name: "La cambio / la vendo", pressed: true }).waitFor();
     await page.waitForLoadState("networkidle");
@@ -372,16 +416,26 @@ try {
   check(pubText.includes("Juego Commander los viernes."), "muestra la frase");
   check((await ap.locator("#perfil-cabecera img[src*='art_crop']").count()) === 1, "el avatar se ve en el perfil público");
   check(!pubText.includes(emailA) && !/\bNM\b/.test(pubText), "no muestra email ni estado");
-  const pubTile = ap.locator("main ul > li").filter({ hasText: "Relámpago" });
+  const pubTile = ap.locator("main ul[aria-label='Cartas'] > li").filter({ hasText: "Relámpago" });
   check((await pubTile.textContent()).includes("Para cambio"), "sello Para cambio en la carta libre");
   const ask = await pubTile.getByRole("link", { name: "Preguntar por esta carta" }).getAttribute("href");
   check(ask.startsWith("https://wa.me/573001112233?text=") && ask.includes("Lightning%20Bolt"), `WhatsApp con mensaje: ${ask}`);
-  const csTile = ap.locator("main ul > li").filter({ hasText: "Counterspell" });
+  const csTile = ap.locator("main ul[aria-label='Cartas'] > li").filter({ hasText: "Counterspell" });
   check(
     !(await csTile.textContent()).includes("Para cambio") &&
       (await csTile.getByRole("link", { name: "Preguntar por esta carta" }).count()) === 0,
     "una carta marcada pero puesta en un mazo no sale para cambio",
   );
+  await pubTile.getByRole("button", { name: /en grande/ }).click();
+  const pf = ap.getByRole("dialog");
+  await pf.getByRole("link", { name: "Preguntar por esta carta" }).waitFor();
+  const pfText = await pf.textContent();
+  check(
+    !/\bNM\b|Casi nueva|Mazo 1/.test(pfText) && !pfText.includes("US$"),
+    "la ficha pública no muestra estado, mazos ni precios ocultos",
+  );
+  await ap.keyboard.press("Escape");
+  await pf.waitFor({ state: "detached" });
   await settle(ap);
   await ap.screenshot({ path: `${SHOTS}/10-perfil-publico.png`, fullPage: true });
   await ap.getByRole("link", { name: /Mazos \(1\)/ }).click();
