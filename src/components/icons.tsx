@@ -79,6 +79,12 @@ export const IconChevronRight = (p: P) => (
     <path d="m8 4.5 5.5 5.5L8 15.5" />
   </Icon>
 );
+/** Subir al inicio */
+export const IconArrowUp = (p: P) => (
+  <Icon {...p}>
+    <path d="M10 16V4.5M5 9.5l5-5 5 5" />
+  </Icon>
+);
 /** Voltear una carta de dos caras */
 export const IconFlip = (p: P) => (
   <Icon {...p}>

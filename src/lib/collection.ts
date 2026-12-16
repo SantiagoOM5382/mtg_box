@@ -2,6 +2,7 @@ import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { cards, collectionEntries, deckCards, type Condition, type Finish } from "@/db/schema";
 import type { CollectionFilters } from "./filters";
+import { PAGE_SIZE, pageCount } from "./pagination";
 import type { CardData, LocalizedPrint } from "./scryfall";
 
 export type AddOptions = {
@@ -138,40 +139,92 @@ function escapeLike(s: string) {
   return s.replace(/[\\%_]/g, (m) => `\\${m}`);
 }
 
-export async function listCollection(userId: string, f: CollectionFilters) {
-  const order = {
+const collectionOrder = (f: CollectionFilters) =>
+  ({
     name: [asc(cards.name), asc(cards.setCode)],
     set: [asc(cards.setName), asc(cards.collectorNumber)],
     qty: [desc(collectionEntries.quantity), asc(cards.name)],
     price: [sql`${unitPrice}::numeric desc nulls last`, asc(cards.name)],
-  }[f.sort ?? "name"];
+  })[f.sort ?? "name"];
 
+const collectionColumns = {
+  id: collectionEntries.id,
+  quantity: collectionEntries.quantity,
+  finish: collectionEntries.finish,
+  condition: collectionEntries.condition,
+  language: collectionEntries.language,
+  forTrade: collectionEntries.forTrade,
+  scryfallId: cards.scryfallId,
+  oracleId: cards.oracleId,
+  name: cards.name,
+  setCode: cards.setCode,
+  setName: cards.setName,
+  collectorNumber: cards.collectorNumber,
+  rarity: cards.rarity,
+  colors: cards.colors,
+  typeLine: cards.typeLine,
+  printedName: collectionEntries.printedName,
+  imageSmall: sql<string | null>`coalesce(${collectionEntries.localImageSmall}, ${cards.imageSmall})`,
+  imageNormal: sql<string | null>`coalesce(${collectionEntries.localImageNormal}, ${cards.imageNormal})`,
+  unitPriceUsd: unitPrice,
+};
+
+export async function listCollection(userId: string, f: CollectionFilters) {
   return db
-    .select({
-      id: collectionEntries.id,
-      quantity: collectionEntries.quantity,
-      finish: collectionEntries.finish,
-      condition: collectionEntries.condition,
-      language: collectionEntries.language,
-      forTrade: collectionEntries.forTrade,
-      scryfallId: cards.scryfallId,
-      oracleId: cards.oracleId,
-      name: cards.name,
-      setCode: cards.setCode,
-      setName: cards.setName,
-      collectorNumber: cards.collectorNumber,
-      rarity: cards.rarity,
-      colors: cards.colors,
-      typeLine: cards.typeLine,
-      printedName: collectionEntries.printedName,
-      imageSmall: sql<string | null>`coalesce(${collectionEntries.localImageSmall}, ${cards.imageSmall})`,
-      imageNormal: sql<string | null>`coalesce(${collectionEntries.localImageNormal}, ${cards.imageNormal})`,
-      unitPriceUsd: unitPrice,
-    })
+    .select(collectionColumns)
     .from(collectionEntries)
     .innerJoin(cards, eq(cards.scryfallId, collectionEntries.cardId))
     .where(and(...filterConditions(userId, f)))
-    .orderBy(...order);
+    .orderBy(...collectionOrder(f));
+}
+
+/** Una página de la colección con el total que pasa los filtros; una página de más cae en la última. */
+export async function listCollectionPage(userId: string, f: CollectionFilters, page: number) {
+  const fetchPage = (n: number) =>
+    db
+      .select({ ...collectionColumns, total: sql<number>`count(*) over()`.mapWith(Number) })
+      .from(collectionEntries)
+      .innerJoin(cards, eq(cards.scryfallId, collectionEntries.cardId))
+      .where(and(...filterConditions(userId, f)))
+      .orderBy(...collectionOrder(f))
+      .limit(PAGE_SIZE)
+      .offset((n - 1) * PAGE_SIZE);
+  return paged(page, fetchPage, () =>
+    db
+      .select({ n: sql<number>`count(*)`.mapWith(Number) })
+      .from(collectionEntries)
+      .innerJoin(cards, eq(cards.scryfallId, collectionEntries.cardId))
+      .where(and(...filterConditions(userId, f)))
+      .then(([r]) => r.n),
+  );
+}
+
+/**
+ * Pide la página; si viene vacía estando más allá de la primera, cuenta y pide la última.
+ * Devuelve las filas sin la columna `total`.
+ */
+export async function paged<R extends { total: number }>(
+  page: number,
+  fetchPage: (n: number) => Promise<R[]>,
+  count: () => Promise<number>,
+  size = PAGE_SIZE,
+): Promise<{ rows: Omit<R, "total">[]; total: number; page: number; pages: number }> {
+  let n = page;
+  let rows = await fetchPage(n);
+  let total = rows[0]?.total ?? 0;
+  if (!rows.length && n > 1) {
+    total = await count();
+    n = pageCount(total, size);
+    rows = total ? await fetchPage(n) : [];
+  }
+  return { rows: rows.map(omitTotal), total, page: n, pages: pageCount(total, size) };
+}
+
+/** Quita la columna `total` (el conteo de la ventana) de una fila. */
+export function omitTotal<R extends { total: number }>(row: R): Omit<R, "total"> {
+  const r: Partial<R> = { ...row };
+  delete r.total;
+  return r as Omit<R, "total">;
 }
 
 export type CollectionRow = Awaited<ReturnType<typeof listCollection>>[number];

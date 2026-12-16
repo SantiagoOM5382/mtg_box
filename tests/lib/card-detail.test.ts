@@ -11,6 +11,8 @@ import { getCardDetail } from "@/lib/scryfall";
 afterEach(() => vi.unstubAllGlobals());
 
 const esReal = { ...normalEs, image_status: "highres_scan" };
+/** Relámpago en español, pero de otra edición (no hay m11 #149 en español en este caso). */
+const esOtra = { ...esReal, id: "otra", set: "a25", set_name: "Masters 25", collector_number: "141" };
 
 describe("mapCardDetail", () => {
   it("carta normal: una cara con coste, texto e imagen grande", () => {
@@ -62,6 +64,19 @@ describe("mapCardDetail", () => {
     expect(d.faces[0].printedName).toBe("Relámpago");
   });
 
+  it("la misma edición localizada no marca otra fuente de texto", () => {
+    expect(mapCardDetail(normal, esReal).textSource).toBeNull();
+    expect(mapCardDetail(normal, null).textSource).toBeNull();
+  });
+
+  it("con texto de otra edición: usa su texto, conserva las imágenes de la copia y dice de dónde salió", () => {
+    const d = mapCardDetail(normal, esOtra);
+    expect(d.lang).toBe("es");
+    expect(d.faces[0].printedText).toContain("Relámpago hace 3 puntos de daño");
+    expect(d.faces[0].imageLarge).toBe(normal.image_uris.large);
+    expect(d.textSource).toEqual({ setCode: "a25", setName: "Masters 25" });
+  });
+
   it("si la imagen en español es un marcador, se queda con las inglesas", () => {
     const d = mapCardDetail(normal, normalEs);
     expect(d.faces[0].imageLarge).toBe(normal.image_uris.large);
@@ -89,15 +104,38 @@ describe("getCardDetail", () => {
     expect(d?.faces[0].printedName).toBe("Relámpago");
   });
 
-  it("si no hay edición localizada sigue con la inglesa", async () => {
+  it("si no hay edición localizada ni otra edición en ese idioma, sigue con la inglesa", async () => {
     const fn = vi
       .fn()
       .mockResolvedValueOnce(new Response(JSON.stringify(normal), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(notFound), { status: 404 }))
       .mockResolvedValueOnce(new Response(JSON.stringify(notFound), { status: 404 }));
     vi.stubGlobal("fetch", fn);
     const d = await getCardDetail(normal.id, "es");
+    expect(fn).toHaveBeenCalledTimes(3);
     expect(d?.lang).toBe("en");
+    expect(d?.textSource).toBeNull();
     expect(d?.faces[0].printedName).toBeNull();
+  });
+
+  it("si la misma edición no existe en ese idioma, busca otra edición de la carta en ese idioma", async () => {
+    const sinTexto: Record<string, unknown> = { ...esReal, id: "sin-texto", set: "sld" };
+    delete sinTexto.printed_text;
+    const fn = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(normal), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(notFound), { status: 404 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ object: "list", data: [sinTexto, esOtra] }), { status: 200 }));
+    vi.stubGlobal("fetch", fn);
+    const d = await getCardDetail(normal.id, "es");
+    const url = decodeURIComponent(String(fn.mock.calls[2][0]));
+    expect(url).toContain("/cards/search");
+    expect(url).toContain(`oracleid:${normal.oracle_id}`);
+    expect(url).toContain("lang:es");
+    expect(d?.lang).toBe("es");
+    expect(d?.faces[0].printedText).toContain("Relámpago");
+    expect(d?.faces[0].imageLarge).toBe(normal.image_uris.large);
+    expect(d?.textSource).toEqual({ setCode: "a25", setName: "Masters 25" });
   });
 
   it("devuelve null si la carta no existe", async () => {

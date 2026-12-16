@@ -2,12 +2,14 @@ import Link from "next/link";
 import { requireUserId } from "@/auth";
 import { CardTile } from "@/components/CardTile";
 import { FilterBar } from "@/components/FilterBar";
+import { Pager } from "@/components/Pager";
 import { IconDownload, IconPlus } from "@/components/icons";
 import { buttonClass } from "@/components/ui";
 import { CardGallery } from "@/components/viewer/CardGallery";
-import { collectionSummary, listCollection, listUserSets } from "@/lib/collection";
+import { collectionSummary, listCollectionPage, listUserSets } from "@/lib/collection";
 import { allocationsByEntry } from "@/lib/decks";
 import { parseFilters } from "@/lib/filters";
+import { parsePage } from "@/lib/pagination";
 import { formatUsd } from "@/lib/format";
 import { fromCollectionRow } from "@/lib/viewer-items";
 
@@ -19,9 +21,10 @@ export default async function CollectionPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const userId = await requireUserId();
-  const filters = parseFilters(await searchParams);
-  const [rows, summary, sets, allocations] = await Promise.all([
-    listCollection(userId, filters),
+  const sp = await searchParams;
+  const filters = parseFilters(sp);
+  const [{ rows, total, page, pages }, summary, sets, allocations] = await Promise.all([
+    listCollectionPage(userId, filters, parsePage(sp.page)),
     collectionSummary(userId),
     listUserSets(userId),
     allocationsByEntry(userId),
@@ -84,7 +87,8 @@ export default async function CollectionPage({
       ) : (
         <>
           <p className="-mb-2 text-sm text-muted" aria-live="polite">
-            {rows.length === 1 ? "1 entrada" : `${rows.length.toLocaleString("es-CO")} entradas`}
+            {total === 1 ? "1 entrada" : `${total.toLocaleString("es-CO")} entradas`}
+            {pages > 1 && ` · página ${page} de ${pages}`}
           </p>
           <CardGallery items={rows.map((r) => fromCollectionRow(r, allocations.get(r.id)?.decks))}>
             <ul
@@ -96,6 +100,7 @@ export default async function CollectionPage({
               ))}
             </ul>
           </CardGallery>
+          <Pager page={page} pages={pages} path="/collection" params={sp} />
         </>
       )}
     </div>

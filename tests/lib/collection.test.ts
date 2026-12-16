@@ -6,6 +6,7 @@ import {
   changeQuantity,
   collectionSummary,
   listCollection,
+  listCollectionPage,
   listUserSets,
   ownedBySet,
   removeEntry,
@@ -229,5 +230,18 @@ describe("colección", () => {
       });
       expect((await listCollection(a, { q: "relámp" })).map((r) => r.name)).toEqual(["Lightning Bolt"]);
     });
+  });
+});
+
+describe("listCollectionPage", () => {
+  it("trae la página pedida con el total y lleva una página fuera de rango a la última", async () => {
+    await resetDb();
+    const [{ id: u }] = await db.insert(users).values({ email: "pag@x.com", passwordHash: "x" }).returning();
+    await addToCollection(u, card({ name: "Uno" }), { finish: "nonfoil", condition: "NM", quantity: 1 });
+    await addToCollection(u, card({ name: "Dos" }), { finish: "nonfoil", condition: "NM", quantity: 1 });
+    const res = await listCollectionPage(u, {}, 9);
+    expect(res).toMatchObject({ page: 1, pages: 1, total: 2 });
+    expect(res.rows.map((r) => r.name)).toEqual(["Dos", "Uno"]);
+    expect(await listCollectionPage(u, { q: "nada" }, 1)).toMatchObject({ rows: [], total: 0, page: 1, pages: 1 });
   });
 });

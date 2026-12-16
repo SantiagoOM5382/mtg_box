@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Alegreya, Alegreya_Sans } from "next/font/google";
+import { BackToTop } from "@/components/BackToTop";
 import "./globals.css";
 
 const alegreya = Alegreya({
@@ -23,7 +24,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es" className={`${alegreya.variable} ${alegreyaSans.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <BackToTop />
+      </body>
     </html>
   );
 }

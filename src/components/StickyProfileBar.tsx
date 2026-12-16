@@ -7,7 +7,8 @@ import { ContactButton } from "./ContactButton";
 /**
  * Píldora flotante centrada arriba con el jugador y "Contactar". Aparece cuando la cabecera del
  * perfil (el elemento `watchId`) sale de la pantalla. El avatar va en una ficha redonda con borde de
- * latón, como un contador sobre la mesa.
+ * latón, como un contador sobre la mesa. Va bajo la cabecera (h-16): encima tapaba el logo y "Crear
+ * cuenta" en móvil, y con sesión iniciada los enlaces de la cabecera también en escritorio.
  */
 export function StickyProfileBar({
   watchId,
@@ -36,7 +37,7 @@ export function StickyProfileBar({
     <div
       aria-hidden={!visible}
       inert={!visible}
-      className={`pointer-events-none fixed inset-x-0 top-3 z-40 flex justify-center px-3 motion-safe:transition-[opacity,translate] motion-safe:duration-300 motion-safe:ease-out ${
+      className={`pointer-events-none fixed inset-x-0 top-[4.5rem] z-40 flex justify-center px-3 motion-safe:transition-[opacity,translate] motion-safe:duration-300 motion-safe:ease-out ${
         visible ? "translate-y-0 opacity-100" : "-translate-y-4 opacity-0"
       }`}
     >

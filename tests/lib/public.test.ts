@@ -9,7 +9,9 @@ import {
   getPublicDeck,
   getPublicProfile,
   listPlayers,
+  countPublicTrade,
   listPublicCollection,
+  listPublicCollectionPage,
   listPublicDecks,
   publicSummary,
   resolvedAvatar,
@@ -48,6 +50,14 @@ describe("lectura pública", () => {
     await addToCollection(a, card({ name: "Aether Vial", priceUsd: "1.00" }), { finish: "nonfoil", condition: "NM", quantity: 1 });
     const nmBolt = (await listCollection(a, {})).find((r) => r.name === "Lightning Bolt" && r.condition === "NM")!;
     await setForTrade(a, nmBolt.id, true);
+  });
+
+  it("pagina la colección pública y cuenta las de cambio sin traerlas", async () => {
+    const p = (await getPublicProfile("ana"))!;
+    const res = await listPublicCollectionPage(p, {}, 5);
+    expect(res).toMatchObject({ page: 1, pages: 1, total: 2 });
+    expect(res.rows).toEqual(await listPublicCollection(p, {}));
+    expect(await countPublicTrade(p)).toBe((await listPublicCollection(p, { trade: true })).length);
   });
 
   it("solo encuentra perfiles públicos, sin importar mayúsculas", async () => {
@@ -105,6 +115,7 @@ describe("lectura pública", () => {
 
   it("el directorio lista solo perfiles públicos y busca por nombre o apodo", async () => {
     expect((await listPlayers({})).players).toMatchObject([{ handle: "ana", name: "Ana", cards: 4 }]);
+    expect(await listPlayers({ page: 7 })).toMatchObject({ page: 1, pages: 1, total: 1 });
     expect((await listPlayers({ q: "AN" })).players).toHaveLength(1);
     expect((await listPlayers({ q: "zzz" })).players).toEqual([]);
     await db.update(users).set({ isPublic: false }).where(eq(users.id, a));

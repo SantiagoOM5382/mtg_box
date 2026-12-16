@@ -45,6 +45,7 @@ export function FilterBar({
 
   function update(changes: Record<string, string | null>) {
     const next = new URLSearchParams(latest.current);
+    next.delete("page"); // con otros filtros la página actual ya no significa nada
     for (const [k, v] of Object.entries(changes)) {
       if (v) next.set(k, v);
       else next.delete(k);

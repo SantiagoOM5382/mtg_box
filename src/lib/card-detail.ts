@@ -35,6 +35,8 @@ export type CardDetail = {
   legalities: Record<string, string>;
   prices: Prices;
   scryfallUri: string | null;
+  /** El texto impreso salió de otra edición de la carta (la copia no existe en ese idioma); null si no. */
+  textSource: { setCode: string; setName: string } | null;
 };
 
 type Images = { large?: string; normal?: string; art_crop?: string };
@@ -86,7 +88,9 @@ export function mapCardDetail(raw: unknown, localized: unknown | null): CardDeta
   const l = (localized as Raw | null) ?? null;
   const baseFaces: RawFace[] = c.card_faces?.length ? c.card_faces : [c];
   const locFaces: RawFace[] = l ? (l.card_faces?.length ? l.card_faces : [l]) : [];
-  const useLocImages = realImages(l);
+  // Texto de otra edición: sirve su texto, pero sus imágenes no son las de la copia.
+  const otherPrint = !!l && (l.set !== c.set || l.collector_number !== c.collector_number);
+  const useLocImages = realImages(l) && !otherPrint;
   const flippable = baseFaces.length > 1 && baseFaces.every((f) => f.image_uris);
 
   const faces = baseFaces.map((f, i): CardFace => {
@@ -129,6 +133,7 @@ export function mapCardDetail(raw: unknown, localized: unknown | null): CardDeta
     legalities: c.legalities ?? {},
     prices: { usd: c.prices?.usd ?? null, usdFoil: c.prices?.usd_foil ?? null, usdEtched: c.prices?.usd_etched ?? null },
     scryfallUri: n(c.scryfall_uri),
+    textSource: otherPrint && l ? { setCode: l.set, setName: l.set_name } : null,
   };
 }
 

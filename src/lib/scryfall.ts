@@ -296,17 +296,29 @@ export async function getCardsByIds(ids: string[]): Promise<CardData[]> {
 
 /** Detalle de una carta para la ficha; con `lang` distinto de inglés suma la edición impresa en ese idioma. */
 export async function getCardDetail(scryfallId: string, lang?: string): Promise<CardDetail | null> {
-  const raw = await request<{ set: string; collector_number: string }>(
+  const raw = await request<{ set: string; collector_number: string; oracle_id?: string }>(
     `${API}/cards/${encodeURIComponent(scryfallId)}`,
     86400,
   );
   if (!raw) return null;
   let localized: unknown = null;
   if (lang && lang !== "en") {
-    localized = await request(
-      `${API}/cards/${encodeURIComponent(raw.set)}/${encodeURIComponent(raw.collector_number)}/${encodeURIComponent(lang)}`,
-      86400,
-    ).catch(() => null);
+    localized =
+      (await request(
+        `${API}/cards/${encodeURIComponent(raw.set)}/${encodeURIComponent(raw.collector_number)}/${encodeURIComponent(lang)}`,
+        86400,
+      ).catch(() => null)) ?? (raw.oracle_id ? await otherPrintIn(raw.oracle_id, lang) : null);
   }
   return mapCardDetail(raw, localized);
+}
+
+/** La edición más reciente de la carta impresa en ese idioma (con texto, si alguna lo trae); null si no hay. */
+async function otherPrintIn(oracleId: string, lang: string): Promise<unknown> {
+  const q = encodeURIComponent(`oracleid:${oracleId} lang:${lang}`);
+  const list = await request<{ data?: { printed_text?: string; card_faces?: { printed_text?: string }[] }[] }>(
+    `${API}/cards/search?q=${q}&unique=prints&order=released&dir=desc`,
+    86400,
+  ).catch(() => null);
+  const prints = list?.data ?? [];
+  return prints.find((p) => p.printed_text || p.card_faces?.some((f) => f.printed_text)) ?? prints[0] ?? null;
 }

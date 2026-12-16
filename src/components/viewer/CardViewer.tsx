@@ -8,6 +8,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
   ViewTransition,
 } from "react";
@@ -17,7 +18,7 @@ import { IconChevronLeft, IconChevronRight, IconClose, IconExternal, IconFlip, I
 import { ManaCost, RulesText } from "@/components/ManaText";
 import { SetIcon } from "@/components/SetIcon";
 import { Badge, IconButton } from "@/components/ui";
-import { priceFor, type CardDetail, type CardFace } from "@/lib/card-detail";
+import { CARD_LANGS, isCardLang, priceFor, type CardDetail, type CardFace } from "@/lib/card-detail";
 import { FINISH_LABEL, formatUsd, LANGUAGE_LABEL, RARITY_LABEL } from "@/lib/format";
 import { neighbors, stageImages, type ViewerItem } from "@/lib/viewer";
 import { cssSafe } from "./ViewerTrigger";
@@ -84,6 +85,37 @@ function useDetail(scryfallId: string, lang: string) {
   };
 }
 
+/** Idioma en que se quiere leer el texto de las cartas; se recuerda en este navegador. */
+const LANG_KEY = "gabinete:idioma-texto";
+const langListeners = new Set<() => void>();
+
+function subscribeLang(cb: () => void) {
+  langListeners.add(cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    langListeners.delete(cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+
+function readLang(): string | null {
+  try {
+    const v = localStorage.getItem(LANG_KEY);
+    return v && isCardLang(v) ? v : null;
+  } catch {
+    return null; // almacenamiento bloqueado: se usa el idioma de la copia
+  }
+}
+
+function saveLang(lang: string) {
+  try {
+    localStorage.setItem(LANG_KEY, lang);
+  } catch {
+    /* sin almacenamiento: la elección dura mientras la ficha siga abierta */
+  }
+  langListeners.forEach((l) => l());
+}
+
 type Props = {
   item: ViewerItem;
   items: ViewerItem[];
@@ -96,6 +128,11 @@ export function CardViewer({ item, items, keys, onNavigate, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { state, retry } = useDetail(item.scryfallId, item.lang);
   const detail = state.status === "ok" ? state.detail : null;
+  const [chosenLang, setChosenLang] = useState<string | null>(null);
+  const savedLang = useSyncExternalStore(subscribeLang, readLang, () => null);
+  const textLang = chosenLang ?? savedLang ?? item.lang;
+  const text = useDetail(item.scryfallId, textLang);
+  const textDetail = text.state.status === "ok" ? text.state.detail : null;
   const [face, setFace] = useState(0);
   const { prev, next } = neighbors(keys, item.key);
   const position = keys.indexOf(item.key) + 1;
@@ -157,7 +194,11 @@ export function CardViewer({ item, items, keys, onNavigate, onClose }: Props) {
       }}
       // El navegador puede cerrar el <dialog> sin un "cancel" cancelable (p. ej. el gesto Atrás de Android):
       // igual hay que quitar ?carta= para que la ficha no quede montada e invisible.
-      onClose={closeOnce}
+      // El evento "close" llega en una tarea aparte: en desarrollo (StrictMode) el efecto cierra y vuelve a
+      // abrir el <dialog> y ese "close" atrasado llega con la ficha ya abierta otra vez. Solo cuenta si sigue cerrado.
+      onClose={() => {
+        if (!dialog.current?.open) closeOnce();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) closeOnce();
       }}
@@ -257,9 +298,61 @@ export function CardViewer({ item, items, keys, onNavigate, onClose }: Props) {
                   Voltear · ver {face === 0 ? "reverso" : "frente"}
                 </button>
               )}
-              {(detail.flippable ? [faces[face]] : faces).map((f, i) => (
-                <FaceText key={`${item.key}-${f.name}-${i}`} face={f} showCost={faces.length > 1} />
-              ))}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <label htmlFor="ficha-idioma" className="text-sm text-muted">
+                  Texto en
+                </label>
+                <select
+                  id="ficha-idioma"
+                  value={textLang}
+                  onChange={(e) => {
+                    setChosenLang(e.target.value);
+                    saveLang(e.target.value);
+                  }}
+                  className="min-h-11 rounded-md border border-line bg-felt-deep px-3 text-ink transition-colors hover:border-brass/60 focus-visible:border-brass"
+                >
+                  {CARD_LANGS.map((l) => (
+                    <option key={l} value={l}>
+                      {LANGUAGE_LABEL[l] ?? l}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {text.state.status === "loading" && <TextSkeleton />}
+              {text.state.status === "error" && (
+                <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-danger/40 p-4">
+                  <p>No se pudo cargar el texto en {LANGUAGE_LABEL[textLang] ?? textLang}.</p>
+                  <button
+                    type="button"
+                    onClick={text.retry}
+                    className="min-h-11 rounded-md border border-line px-4 font-medium hover:bg-raised"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              )}
+              {textDetail && (
+                <>
+                  {textLang !== "en" && textDetail.lang !== textLang && (
+                    <p className="text-sm text-muted">
+                      Scryfall no tiene esta carta en {(LANGUAGE_LABEL[textLang] ?? textLang).toLowerCase()}; se muestra en
+                      inglés.
+                    </p>
+                  )}
+                  {textLang !== "en" && textDetail.textSource && (
+                    <p className="text-sm text-muted">Texto de la edición {textDetail.textSource.setName}.</p>
+                  )}
+                  {(detail.flippable ? [textDetail.faces[face] ?? textDetail.faces[0]] : textDetail.faces).map((f, i) => (
+                    <FaceText
+                      key={`${item.key}-${textLang}-${f.name}-${i}`}
+                      face={f}
+                      printed={textLang !== "en" && textDetail.lang === textLang}
+                      showCost={textDetail.faces.length > 1}
+                      title={displayName}
+                    />
+                  ))}
+                </>
+              )}
 
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-line/60 pt-4 text-sm">
                 <dt className="text-muted">Expansión</dt>
@@ -492,11 +585,25 @@ function BigImage({
   );
 }
 
-function FaceText({ face, showCost }: { face: CardFace; showCost: boolean }) {
-  const [english, setEnglish] = useState(false);
-  const hasPrinted = !!face.printedText;
-  const text = hasPrinted && !english ? face.printedText : face.oracleText;
-  const type = hasPrinted && !english ? (face.printedTypeLine ?? face.typeLine) : face.typeLine;
+function FaceText({
+  face,
+  printed,
+  showCost,
+  title,
+}: {
+  face: CardFace;
+  /** Mostrar el texto impreso (idioma elegido) en vez del oracle en inglés. */
+  printed: boolean;
+  showCost: boolean;
+  /** Título de la ficha: si el nombre de esta cara es otro (p. ej. traducido), se muestra encima del texto. */
+  title: string;
+}) {
+  const usePrinted = printed && !!face.printedText;
+  const text = usePrinted ? face.printedText : face.oracleText;
+  const type = usePrinted ? (face.printedTypeLine ?? face.typeLine) : face.typeLine;
+  const name = (printed && face.printedName) || face.name;
+  // El texto de ambientación viene en el idioma del detalle: solo cuadra con el impreso o con el inglés.
+  const flavor = usePrinted || !printed ? face.flavorText : null;
   const stats =
     face.power != null && face.toughness != null
       ? `${face.power}/${face.toughness}`
@@ -508,34 +615,20 @@ function FaceText({ face, showCost }: { face: CardFace; showCost: boolean }) {
 
   return (
     <article className="flex flex-col gap-3">
-      {showCost && (
+      {(showCost || name !== title) && (
         <div className="flex items-baseline justify-between gap-3">
-          <h3 className="font-display text-xl font-medium">{face.printedName ?? face.name}</h3>
-          <ManaCost cost={face.manaCost} size="sm" />
+          <h3 className="font-display text-xl font-medium">{name}</h3>
+          {showCost && <ManaCost cost={face.manaCost} size="sm" />}
         </div>
       )}
       {type && <p className="font-medium text-ink/90">{type}</p>}
       {text && (
         <div className="rounded-lg bg-felt-night/40 p-4 text-[0.95rem] ring-1 ring-line/50">
           <RulesText text={text} />
-          {face.flavorText && !english && (
-            <p className="mt-3 border-t border-line/50 pt-3 font-display italic text-muted">{face.flavorText}</p>
-          )}
+          {flavor && <p className="mt-3 border-t border-line/50 pt-3 font-display italic text-muted">{flavor}</p>}
         </div>
       )}
-      <div className="flex items-center justify-between gap-3">
-        {stats ? <span className="tabular rounded-md bg-raised px-2.5 py-1 font-display font-bold">{stats}</span> : <span />}
-        {hasPrinted && (
-          <button
-            type="button"
-            onClick={() => setEnglish((v) => !v)}
-            aria-pressed={english}
-            className="min-h-11 rounded-md px-2 text-sm text-brass underline-offset-4 hover:underline"
-          >
-            {english ? "Ver en español" : "Ver en inglés"}
-          </button>
-        )}
-      </div>
+      {stats && <span className="tabular self-start rounded-md bg-raised px-2.5 py-1 font-display font-bold">{stats}</span>}
     </article>
   );
 }
@@ -643,6 +736,15 @@ function DetailSkeleton() {
           <div key={i} className="h-6 w-20 rounded-full bg-raised" />
         ))}
       </div>
+    </div>
+  );
+}
+
+function TextSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex animate-pulse flex-col gap-3">
+      <div className="h-5 w-1/2 rounded bg-raised" />
+      <div className="h-28 rounded-lg bg-raised/70" />
     </div>
   );
 }

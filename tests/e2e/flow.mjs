@@ -164,6 +164,23 @@ try {
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
 
+  // Idioma del texto en la ficha: la copia está en inglés, pero se puede leer en español y la elección se recuerda.
+  await page.getByRole("button", { name: "Ver Lightning Bolt en grande" }).click();
+  const fichaIdioma = page.getByRole("dialog", { name: /Lightning Bolt/ });
+  await fichaIdioma.waitFor();
+  await fichaIdioma.getByLabel("Texto en").selectOption("es");
+  await fichaIdioma.getByText(/Relámpago hace 3 puntos de daño/).waitFor();
+  check(true, "la ficha muestra el texto en español aunque la copia esté en inglés");
+  await page.keyboard.press("ArrowLeft");
+  const fichaCs = page.getByRole("dialog", { name: /Counterspell/ });
+  await fichaCs.waitFor();
+  check((await fichaCs.getByLabel("Texto en").inputValue()) === "es", "la ficha recuerda el idioma elegido");
+  await fichaCs.getByLabel("Texto en").selectOption("en");
+  await fichaCs.getByText(/Counter target spell/).waitFor();
+  check(true, "y se puede volver al inglés");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+
   // Filtro rojo
   await page.getByRole("button", { name: "Rojo" }).click();
   await page.waitForURL(/colors=R/);
@@ -493,6 +510,50 @@ try {
   check((await ap.goto(`${BASE}/u/${handle}`)).status() === 404, "al desactivarlo, el perfil da 404");
   await ap.goto(`${BASE}/jugadores?q=${handle}`);
   check(!(await ap.textContent("main")).includes(`@${handle}`), "y desaparece de /jugadores");
+
+  // Paginación: el perfil público real (dacelei) tiene más de 60 entradas.
+  const rp = await ap.context().newPage();
+  await rp.goto(`${BASE}/u/dacelei`);
+  const pager = rp.getByRole("navigation", { name: "Páginas" });
+  await pager.waitFor();
+  const cardTiles = rp.locator("main ul[aria-label='Cartas'] > li");
+  check((await cardTiles.count()) === 60, "la colección pública muestra 60 cartas por página");
+  const firstOfPage1 = await cardTiles.first().textContent();
+  await pager.getByRole("link", { name: "2", exact: true }).click();
+  await rp.waitForURL(/page=2/);
+  await rp.waitForFunction((t) => document.querySelector("main ul[aria-label='Cartas'] > li")?.textContent !== t, firstOfPage1);
+  check((await pager.getByRole("link", { name: "2", exact: true }).getAttribute("aria-current")) === "page", "el paginador marca la página 2");
+  await rp.getByPlaceholder("Buscar por nombre, en inglés o español").fill("a");
+  await rp.waitForURL((u) => u.searchParams.get("q") === "a");
+  check(!new URL(rp.url()).searchParams.has("page"), "al filtrar se vuelve a la página 1");
+  await rp.goto(`${BASE}/u/dacelei?page=abc`);
+  check((await rp.locator("main ul[aria-label='Cartas'] > li").count()) === 60, "?page=abc muestra la página 1");
+  await rp.goto(`${BASE}/u/dacelei?page=999`);
+  check((await rp.locator("main ul[aria-label='Cartas'] > li").count()) > 0, "una página fuera de rango muestra la última");
+  await rp.goto(`${BASE}/jugadores`);
+  check((await rp.getByRole("link", { name: "Ver más" }).count()) === 0, "/jugadores ya no usa 'Ver más'");
+
+  // Volver arriba
+  await rp.goto(`${BASE}/u/dacelei`);
+  const up = rp.getByRole("button", { name: "Volver arriba" });
+  check((await up.count()) === 0 || !(await up.isVisible()), "volver arriba no aparece al cargar");
+  await rp.mouse.wheel(0, 4000);
+  await up.waitFor({ state: "visible" });
+  await up.click();
+  await rp.waitForFunction(() => window.scrollY === 0, null, { timeout: 5000 });
+  check(true, "volver arriba aparece al bajar y sube al inicio");
+  check(await rp.evaluate(() => document.activeElement?.matches("a[href]")), "el foco queda arriba, en el primer enlace");
+  await rp.setViewportSize({ width: 390, height: 844 });
+  await rp.mouse.wheel(0, 4000);
+  await up.waitFor({ state: "visible" });
+  const [btn, nav] = await rp.evaluate(() => {
+    const b = document.querySelector('[aria-label="Volver arriba"]').getBoundingClientRect();
+    const bars = [...document.querySelectorAll("nav")].map((n) => n.getBoundingClientRect()).filter((r) => r.bottom >= innerHeight - 1 && r.top > innerHeight / 2);
+    return [b.bottom, bars.length ? Math.min(...bars.map((r) => r.top)) : innerHeight];
+  });
+  check(btn <= nav, "en móvil el botón queda encima de la barra inferior");
+  await rp.screenshot({ path: `${SHOTS}/volver-arriba-390.png` });
+  await rp.close();
 
   console.log("\nE2E OK");
 } finally {

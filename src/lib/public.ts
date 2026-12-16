@@ -1,9 +1,10 @@
 import { and, asc, desc, eq, ilike, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { cards, collectionEntries, deckCards, decks, users, type DeckFormat } from "@/db/schema";
-import { collectionSummary, filterConditions, unitPrice } from "./collection";
+import { collectionSummary, filterConditions, omitTotal, paged, unitPrice } from "./collection";
 import { getDeck, listDecks } from "./decks";
 import type { CollectionFilters } from "./filters";
+import { PAGE_SIZE } from "./pagination";
 import { normalizeHandle } from "./profile";
 
 /**
@@ -49,7 +50,7 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
 const image = sql<string | null>`max(coalesce(${collectionEntries.localImageNormal}, ${cards.imageNormal}))`;
 
 /** Colección pública: una ficha por carta, acabado e idioma (el estado no se publica, así que se juntan). */
-export async function listPublicCollection(p: PublicProfile, f: CollectionFilters) {
+function publicCollectionQuery(p: PublicProfile, f: CollectionFilters) {
   const qty = sql<string>`sum(${collectionEntries.quantity})`;
   // Para cambio = copias marcadas que no están puestas en un mazo.
   const used = db
@@ -66,7 +67,7 @@ export async function listPublicCollection(p: PublicProfile, f: CollectionFilter
     qty: [desc(qty), asc(cards.name)],
     price: [sql`${price}::numeric desc nulls last`, asc(cards.name)],
   }[sort];
-  const rows = await db
+  return db
     .select({
       scryfallId: cards.scryfallId,
       name: cards.name,
@@ -82,6 +83,8 @@ export async function listPublicCollection(p: PublicProfile, f: CollectionFilter
       forTradeQuantity: tradeQty,
       imageNormal: image,
       unitPriceUsd: price,
+      // Con GROUP BY, la ventana cuenta grupos (fichas), no copias.
+      total: sql<number>`count(*) over()`.mapWith(Number),
     })
     .from(collectionEntries)
     .innerJoin(cards, eq(cards.scryfallId, collectionEntries.cardId))
@@ -89,14 +92,45 @@ export async function listPublicCollection(p: PublicProfile, f: CollectionFilter
     .where(and(...filterConditions(p.userId, f)))
     .groupBy(cards.scryfallId, collectionEntries.finish, collectionEntries.language)
     .having(f.trade ? sql`${tradeQty} > 0` : undefined)
-    .orderBy(...order);
-  return rows.map((r) => ({
+    .orderBy(...order)
+    .$dynamic();
+}
+
+type PublicRaw = Awaited<ReturnType<typeof publicCollectionQuery>>[number];
+
+function toPublicCard(p: PublicProfile, r: Omit<PublicRaw, "total">) {
+  return {
     ...r,
     key: `${r.scryfallId}-${r.finish}-${r.language}`,
     quantity: Number(r.quantity),
     forTradeQuantity: Number(r.forTradeQuantity),
     unitPriceUsd: p.showPrices ? r.unitPriceUsd : null,
-  }));
+  };
+}
+
+export async function listPublicCollection(p: PublicProfile, f: CollectionFilters) {
+  return (await publicCollectionQuery(p, f)).map((r) => toPublicCard(p, omitTotal(r)));
+}
+
+/** Una página de la colección pública (mismas fichas que `listPublicCollection`). */
+export async function listPublicCollectionPage(p: PublicProfile, f: CollectionFilters, page: number) {
+  const res = await paged(
+    page,
+    (n) => publicCollectionQuery(p, f).limit(PAGE_SIZE).offset((n - 1) * PAGE_SIZE),
+    () => countPublic(p, f),
+  );
+  return { ...res, rows: res.rows.map((r) => toPublicCard(p, r)) };
+}
+
+async function countPublic(p: PublicProfile, f: CollectionFilters): Promise<number> {
+  const sub = publicCollectionQuery(p, f).as("fichas");
+  const [r] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(sub);
+  return r.n;
+}
+
+/** Cuántas fichas tiene la pestaña "Para cambio", sin traerlas. */
+export function countPublicTrade(p: PublicProfile): Promise<number> {
+  return countPublic(p, { trade: true });
 }
 
 export type PublicCard = Awaited<ReturnType<typeof listPublicCollection>>[number];
@@ -161,7 +195,7 @@ const commanderImageOf = (deckId: unknown) => sql<string | null>`(
 const avatarSql = () =>
   sql<string | null>`coalesce(${users.avatarUrl}, replace(${commanderImageOf(sql`${users.featuredDeckId}`)}, '/normal/', '/art_crop/'))`;
 
-const PAGE = 24;
+const PLAYERS_PAGE = 24;
 
 /** Gabinetes públicos, los de actividad más reciente primero. */
 export async function listPlayers({ q, page = 1 }: { q?: string; page?: number }) {
@@ -175,39 +209,50 @@ export async function listPlayers({ q, page = 1 }: { q?: string; page?: number }
     .from(collectionEntries)
     .groupBy(collectionEntries.userId)
     .as("stats");
-  const rows = await db
-    .select({
-      handle: users.handle,
-      name: users.name,
-      formats: users.formats,
-      cards: sql<string>`coalesce(${stats.cards}, 0)`,
-      avatarUrl: avatarSql(),
-    })
-    .from(users)
-    .leftJoin(stats, eq(stats.userId, users.id))
-    .where(
-      and(
-        eq(users.isPublic, true),
-        isNotNull(users.handle),
-        term ? or(ilike(users.name, `%${escapeLike(term)}%`), ilike(users.handle, `%${escapeLike(term)}%`)) : undefined,
-      ),
-    )
-    .orderBy(sql`coalesce(${stats.lastAt}, ${users.createdAt}) desc`, asc(users.handle))
-    .limit(PAGE + 1)
-    .offset((Math.min(1000, Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1) - 1) * PAGE);
+  const where = and(
+    eq(users.isPublic, true),
+    isNotNull(users.handle),
+    term ? or(ilike(users.name, `%${escapeLike(term)}%`), ilike(users.handle, `%${escapeLike(term)}%`)) : undefined,
+  );
+  const res = await paged(
+    page,
+    (n) =>
+      db
+        .select({
+          handle: users.handle,
+          name: users.name,
+          formats: users.formats,
+          cards: sql<string>`coalesce(${stats.cards}, 0)`,
+          avatarUrl: avatarSql(),
+          total: sql<number>`count(*) over()`.mapWith(Number),
+        })
+        .from(users)
+        .leftJoin(stats, eq(stats.userId, users.id))
+        .where(where)
+        .orderBy(sql`coalesce(${stats.lastAt}, ${users.createdAt}) desc`, asc(users.handle))
+        .limit(PLAYERS_PAGE)
+        .offset((n - 1) * PLAYERS_PAGE),
+    () =>
+      db
+        .select({ n: sql<number>`count(*)`.mapWith(Number) })
+        .from(users)
+        .where(where)
+        .then(([r]) => r.n),
+    PLAYERS_PAGE,
+  );
+  const { rows, ...meta } = res;
   return {
-    players: rows.slice(0, PAGE).map((r) => ({
+    ...meta,
+    players: rows.map((r) => ({
       handle: r.handle!,
       name: r.name?.trim() || r.handle!,
       formats: r.formats as DeckFormat[],
       cards: Number(r.cards),
       avatarUrl: r.avatarUrl,
     })),
-    hasMore: rows.length > PAGE,
   };
 }
 
-/** Imagen para la vista previa al compartir: el comandante destacado o la última carta agregada. */
 export async function shareImage(p: PublicProfile): Promise<string | null> {
   if (p.featuredDeckId) {
     const [{ img }] = await db.select({ img: commanderImageOf(p.featuredDeckId) }).from(sql`(select 1) as one`);

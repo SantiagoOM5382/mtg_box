@@ -9,6 +9,7 @@ import { buttonClass } from "@/components/ui";
 import { artCrop } from "@/lib/contact";
 import { ContactButton } from "@/components/ContactButton";
 import { FilterBar } from "@/components/FilterBar";
+import { Pager } from "@/components/Pager";
 import { PublicCardTile } from "@/components/PublicCardTile";
 import { StickyProfileBar } from "@/components/StickyProfileBar";
 import { CardGallery } from "@/components/viewer/CardGallery";
@@ -16,7 +17,8 @@ import { listUserSets } from "@/lib/collection";
 import { FORMAT_LABEL } from "@/lib/deck-rules";
 import { parseFilters } from "@/lib/filters";
 import { formatUsd } from "@/lib/format";
-import { getPublicDeck, listPublicCollection, listPublicDecks, publicSummary, shareImage } from "@/lib/public";
+import { countPublicTrade, getPublicDeck, listPublicCollectionPage, listPublicDecks, publicSummary, shareImage } from "@/lib/public";
+import { parsePage } from "@/lib/pagination";
 import { fromPublicCard } from "@/lib/viewer-items";
 import { loadProfile } from "./data";
 
@@ -45,14 +47,15 @@ export default async function PublicProfilePage({ params, searchParams }: Props)
   const tab = sp.tab === "mazos" ? "mazos" : sp.trade === "1" ? "cambio" : "coleccion";
   const filters = parseFilters(sp);
 
-  const [summary, decks, featured, sets, cards, tradeCount] = await Promise.all([
+  const [summary, decks, featured, sets, collection, tradeCount] = await Promise.all([
     publicSummary(p),
     listPublicDecks(p),
     p.featuredDeckId ? getPublicDeck(p, p.featuredDeckId) : null,
     listUserSets(p.userId),
-    tab === "mazos" ? [] : listPublicCollection(p, filters),
-    listPublicCollection(p, { trade: true }).then((r) => r.length),
+    tab === "mazos" ? null : listPublicCollectionPage(p, filters, parsePage(sp.page)),
+    countPublicTrade(p),
   ]);
+  const cards = collection?.rows ?? [];
   const commanders = featured?.cards.filter((c) => c.zone === "commander") ?? [];
   const base = `/u/${p.handle}`;
   const tabs = [
@@ -211,6 +214,7 @@ export default async function PublicProfilePage({ params, searchParams }: Props)
               </ul>
             </CardGallery>
           )}
+          {collection && <Pager page={collection.page} pages={collection.pages} path={`/u/${p.handle}`} params={sp} />}
         </>
       )}
     </div>

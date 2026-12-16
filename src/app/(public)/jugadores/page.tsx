@@ -2,6 +2,8 @@ import Link from "next/link";
 import { IconSearch } from "@/components/icons";
 import { PlayerCard } from "@/components/PlayerCard";
 import { buttonClass, inputClass } from "@/components/ui";
+import { Pager } from "@/components/Pager";
+import { parsePage } from "@/lib/pagination";
 import { listPlayers } from "@/lib/public";
 
 export const metadata = {
@@ -16,8 +18,7 @@ export default async function PlayersPage({
 }) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 60) : "";
-  const page = Math.max(1, Number(sp.page) || 1);
-  const { players, hasMore } = await listPlayers({ q, page });
+  const { players, page, pages } = await listPlayers({ q, page: parsePage(sp.page) });
 
   return (
     <div className="flex flex-col gap-6">
@@ -70,14 +71,7 @@ export default async function PlayersPage({
         </ul>
       )}
 
-      {hasMore && (
-        <Link
-          href={`/jugadores?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page + 1) })}`}
-          className={`${buttonClass("quiet")} self-center`}
-        >
-          Ver más
-        </Link>
-      )}
+      <Pager page={page} pages={pages} path="/jugadores" params={q ? { q } : {}} />
     </div>
   );
 }
